@@ -49,7 +49,7 @@ flowchart TB
 | 状態 | ViewModel、StateFlow | 画面に出すデータの保持 | 2 |
 | 非同期 | Kotlin Coroutines、Flow | 通信や待ち合わせを、画面を止めずに行う | 3 |
 | 端末 | Service、通知、Fused Location、方位センサー | 散歩の追跡、話しかけ | 3 |
-| 通信 | OkHttp、`org.json` | Overpass（スポット）・OSRM（ルート）・Open-Meteo（天気）・Wikimedia（写真） | 4 |
+| 通信 | OkHttp、`org.json` | Overpass（スポット）・OSRM（ルート）・Open-Meteo（天気）・Wikimedia Commons（写真） | 4 |
 | 地図 | osmdroid | 地図の表示、タイル | 4 |
 | AI | anthropic-java、OpenAI 互換 API、運営の AI の中継 | 解説や話しかけの文章を作る | 4 |
 | 音 | Android の TTS、AudioTrack | 読み上げ、背景音（音をその場で合成して流す） | 4 |
@@ -81,7 +81,7 @@ flowchart TB
 | 鍵 | AWS KMS | 承認済みチャンネル・リストへの署名 | 6・8 |
 | 機械審査 | Kotlin の Lambda、コア・プロンプト・パック | 申請されたパッケージと素材集をアプリと同じ規則で確かめる | 8 |
 | 運営の AI | API Gateway（REST API）・AWS WAF・Amazon Bedrock・Parameter Store | アプリからの AI の呼び出しを、運営の負担で中継する（管理システムとは別のスタック） | 8 |
-| スポットのタイル | ECS（Fargate）・VPC・EventBridge・S3・CloudFront | OSM から日本全体のスポットを週 1 回タイルにして配る（3 つ目のスタック） | 8 |
+| スポットのタイル | ECS（Fargate）・VPC・EventBridge・S3・CloudFront | OSM から日本全体のスポットを週 1 回タイルにして配る。スポットには Wikidata の値も入れる（3 つ目のスタック） | 8 |
 | 見張りと費用 | CloudWatch・SNS・AWS Budgets | 止まったら運営にメールする、費用をタグで分けて見る | 8 |
 | 画面 | React 19、Vite、react-router | 運営・チャンネル提供者・素材提供者の画面 | 9 |
 | ログイン（画面） | oidc-client-ts | ブラウザから Cognito にログインする | 9 |

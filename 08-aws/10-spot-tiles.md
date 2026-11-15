@@ -176,7 +176,7 @@ python /app/publish.py out ${PUBLISH_ARGS:-}
 
 1. **download**: Geofabrik から日本の抽出を取る。`-A` で、だれが取りに来たかを名乗る
 2. **filter**: `osmium tags-filter` で、アプリが探す種類（API-SPOT-TILES「抜き出しの条件」）だけに絞る
-3. **make**: `make_tiles.py` で、geohash 5 桁ごとの JSON にする
+3. **make**: `make_tiles.py` で、geohash 5 桁ごとの JSON にする。抽出を読んでいる間に、スポットの Wikidata の値も取る（下の「Wikidata の値を足す」）
 4. **publish**: `publish.py` で、S3 に上げる
 
 ### 中身が変わったタイルだけ上げる
@@ -203,6 +203,18 @@ def put(key: str) -> None:
 上げなかったタイルは、S3 の `ETag`（中身の指紋）が変わりません。アプリは端末に残したタイルを `If-None-Match` つきで取り直し、変わっていなければ `304`（中身なし）で済みます（S-8、[4-5](../04-outside/05-storage.md) のスポット検索のキャッシュ）。`gzip.compress(…, mtime=0)` は小さな工夫です。gzip は既定で圧縮した時刻を中に書くので、同じ中身でも圧縮するたびにバイト列が変わってしまいます。
 
 上げ終えたら、`/v1/*` のキャッシュを CloudFront で無効化します（[8-6](06-s3-cloudfront.md)）。何も変わらなかった週は、無効化もしません。
+
+### Wikidata の値を足す
+
+OSM のスポットの多くには、`wikidata=Q1146088` のように Wikidata の項目への結び付きがあります。項目には、日本語の説明・読み・創建の年・文化財の指定・日本語版 Wikipedia の記事名・写真などがあります。バッチはそれを取り、タイルのスポットに `wikidata` として入れます（[platform REQ-WIKIDATA](https://github.com/duwenji/yorisoi-platform/blob/main/docs/requirements/REQ-WIKIDATA.md)）。アプリは、解説シートや AI の手がかり、写真に使い、自分では Wikidata に問い合わせません。
+
+[tiles/wikidata.py](https://github.com/duwenji/yorisoi-console/blob/main/tiles/wikidata.py) の工夫は 3 つです。
+
+- **変わった項目だけ取る**: 項目は日本全体で数万あり、全部を取ると 1〜2 時間かかります。そこで、まず各項目の最新の版の番号だけを 50 件ずつ聞き、前の週に残した番号（`_state/wikidata.json.gz`）と違う項目だけを取り直します。1 週間で編集される項目は 1 割もないので、毎週は数十分で済みます。タイルの「変わったものだけ上げる」と同じ考え方です
+- **読み込みと同時に進める**: Wikidata を待つ間は CPU が空くので、`make_tiles.py` は別のスレッドで取りながら、抽出を読みます
+- **公開の API の決まりを守る**: 名乗る `User-Agent` を付け、1 つずつ順に送り、`maxlag`（サーバーが遅れているときは断ってもらう印）を付けます。ただし Wikidata の `maxlag` は、検索サービスの遅れも数えます。これは編集するボットを抑えるためのものなので、読むだけのこのバッチは、その種類の遅れのときだけ `maxlag` を外して送り直します
+
+OSM の結び付きが間違っていることもあります（像に、その人物の項目が付いているなど）。項目の種類が人・会社・市区町村だけのもの、項目の位置がスポットから 2 km より離れているものは使いません。
 
 ### 壊れたデータで差し替えない
 
