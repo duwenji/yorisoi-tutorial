@@ -89,7 +89,7 @@ private val callback = object : LocationCallback() {
 - `@SuppressLint("MissingPermission")` は、「権限の確認はほかでしている」と lint の警告を黙らせる印です。コメントのとおり、`MainActivity` が権限を確かめてから Service を起動します
 - 止めるのは `onDestroy` の `fused.removeLocationUpdates(callback)`（[3-2](02-service.md)）
 
-「10m 以上動いたときだけ」なので、**立ち止まっていると位置の更新が来ません**。休憩の声かけ（4 分とどまったら）は位置の更新では判断できないので、30 秒ごとのタイマーが要るのです（[3-1](01-coroutines.md) の `startTicker` のコメント: "Location updates stop while the user stands still, so rests and time-based talk need a clock."）。
+「10m 以上動いたときだけ」なので、**立ち止まっていると位置の更新が来ません**。休憩の声かけ（4 分とどまったら）は位置の更新では判断できないので、3 秒ごとのタイマーが要るのです（[3-1](01-coroutines.md) の `startTicker` のコメント: "Location updates stop while the user stands still."）。
 
 ## 位置が届いたら
 
@@ -380,7 +380,7 @@ Android Studio のエミュレータには、位置を動かす道具があり�
 <details>
 <summary>問 1. 散歩中にベンチで 5 分座っていました。GPS の位置は 15m ほど揺れています。休憩の声かけは出ますか。</summary>
 
-出ます（休憩の声かけを話すチャンネルなら）。休憩の判定は、錨を下ろした位置から 30m 以内にいる間は続くので、15m の揺れでは途切れません。位置の更新が来なくても、30 秒ごとのタイマーが `maybeTalk` を呼ぶので、4 分を過ぎたところで声をかけます。
+出ます（休憩の声かけを話すチャンネルなら）。休憩の判定は、錨を下ろした位置から 30m 以内にいる間は続くので、15m の揺れでは途切れません。位置の更新が来なくても、3 秒ごとのタイマーが `maybeTalk` を呼ぶので、4 分を過ぎたところで声をかけます。
 
 </details>
 

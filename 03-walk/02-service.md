@@ -81,7 +81,7 @@ override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
 | 仕事 | 何をするか |
 |---|---|
 | `startLocationUpdates` | 位置の更新を受け取り始める（3-3） |
-| `startTicker` | 30 秒ごとに天気を確かめ、話すかどうか判断する（3-1・3-4） |
+| `startTicker` | 3 秒ごとに天気を確かめ（取り直すのは 15 分ごと）、話すかどうか判断する（3-1・3-4） |
 | `startAmbient` | 設定・雰囲気・チャンネルに合わせて背景音を流す（第 4 部） |
 | `watchStations` | 散歩の途中でチャンネルが変わったら、新しいチャンネルにあいさつさせる |
 

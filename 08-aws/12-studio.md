@@ -32,7 +32,7 @@ flowchart LR
     APP -->|"音声"| CF
 ```
 
-アプリの側（platform の [kit-local-materials](https://github.com/duwenji/yorisoi-platform/blob/main/kit-local-materials/README.md)）は、散歩・走行の間に区画ごとの一覧を取っておき（`LocalFeed`）、組み込みの素材提供者 `builtin:studio`・`builtin:note` として、チャンネルのきっかけ（話すことがないときの `idle` など）が来たら 1 つずつ渡します（[5-4](../05-station-format/04-materials-cues.md)）。この章は、サーバーの側を読みます。
+アプリの側（platform の [kit-local-materials](https://github.com/duwenji/yorisoi-platform/blob/main/kit-local-materials/README.md)）は、散歩・走行の間に区画ごとの一覧を取っておき（`LocalFeed`）、組み込みの素材提供者 `builtin:studio`・`builtin:note` として、チャンネルのきっかけ（語りの合間の `tick` など）が来たら 1 つずつ渡します（[5-4](../05-station-format/04-materials-cues.md)）。この章は、サーバーの側を読みます。
 
 ## 4 つ目のスタックと、スタック同士のつなぎ方
 

@@ -17,7 +17,7 @@
 | きっかけ | 場所 | 章 |
 |---|---|---|
 | 位置が届いたとき（10 秒・10m ごと） | `onLocation` | [3-3](03-location-sensors.md) |
-| 30 秒ごとのタイマー（立ち止まっていても） | `startTicker` | [3-1](01-coroutines.md) |
+| 3 秒ごとのタイマー（立ち止まっていても） | `startTicker` | [3-1](01-coroutines.md) |
 | 散歩の途中でチャンネルを変えたとき | `watchStations` | [3-2](02-service.md) |
 
 呼ばれるたびに、「今、話すべきことがあるか」を上から順に調べ、**最初に当たった 1 つだけ** を話します。何も当たらなければ、何も話しません。
@@ -281,7 +281,7 @@ Rule("sunset", safety = true) { s ->
 
 ## 話しすぎを防ぐしくみ
 
-`maybeTalk` は数秒〜30 秒ごとに呼ばれます。話しすぎないように、何重もの仕組みがあります。
+`maybeTalk` は 3 秒ごとと、位置が変わるたびに呼ばれます。話しすぎないように、何重もの仕組みがあります。
 
 | 仕組み | 場所 | 防ぐもの |
 |---|---|---|
@@ -291,6 +291,20 @@ Rule("sunset", safety = true) { s ->
 | 同じものは 1 回だけ | `alreadyThisWalk`・`mentionedFacilities`・`sunsetWarned`・`restRemarked` | 同じスポットや施設を何度も |
 | 種類ごとの間隔 | `weatherWarnedAt`・`SPOT_GAP`・`facilityMentionAt` | 同じ種類の話が続く |
 | 全体の間隔 | `CHAT_GAP`（`lastSpokeAt` と `level.minGapMs`） | 雑談が続く |
+| オンエアの間は合間のものを出さない | `onAir()`（読み上げ・季節の歌・スタジオの音声） | 歌や音声の途中に、素材や雑談が割り込む |
+
+### 語りの合間: チャンネルの素材が先、なければ雑談
+
+話すことがないとき（`TalkDecision.Nothing`）と、雑談の番が来たとき（`TalkDecision.Chat`）は、すぐ雑談にせず、まずチャンネルの **語りの合間のきっかけ**（`tick`）を試します（`WalkService.tickCues`、platform [API-CHANNEL-PACKAGE「語りの合間のきっかけ」](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-CHANNEL-PACKAGE.md)）。
+
+1. オンエアが空いていて、前の発言から `level.minGapMs` が過ぎているか（きっかけに `gapMin` があれば、それも）
+2. チャンネルの `tick` のきっかけを上から試し、最初に出せたものを出す（書いていないチャンネルは、省略形でスタジオ・一言）
+3. どれも出せなければ、雑談か季節の歌
+
+人の用意した素材を、AI の雑談より先に聞かせるためです（REQ-NEARBY-TALK D-10）。何も出せなかったきっかけも数えておきます（`cueFinder.record`）。数えないと、3 秒ごとに同じきっかけを試し直し、AI を呼び続けてしまうからです。
+
+雑談は、立ち止まっているときも出ます（休憩の声かけが先に 1 回出ます。D-20）。
+
 
 ### 話しかけの頻度: TalkLevel
 
