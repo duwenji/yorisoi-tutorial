@@ -24,7 +24,8 @@ flowchart LR
     GF["Geofabrik<br/>日本の OSM の抽出（約 2GB）"] -->|"毎週ダウンロード"| B
     subgraph STACK["YorisoiSpotTiles"]
         SCH["EventBridge Scheduler<br/>毎週水曜 3:00"] -->|"タスクを動かす"| B["ECS Fargate のタスク<br/>tiles/build.sh"]
-        B -->|"変わったタイルだけ"| S3[("S3<br/>v1/base/・v1/shops/")]
+        B -->|"変わったタイルだけ"| S3[("S3<br/>v1/base/・v1/shops/・v1/events/")]
+        B -->|"地域の催しのまとめ"| SNS
         S3 --> CF["CloudFront"]
         B -. "エラーで止まる" .-> RULE["EventBridge のルール"] --> SNS["SNS<br/>運営にメール"]
     end
@@ -176,7 +177,7 @@ python /app/publish.py out ${PUBLISH_ARGS:-}
 
 1. **download**: Geofabrik から日本の抽出を取る。`-A` で、だれが取りに来たかを名乗る
 2. **filter**: `osmium tags-filter` で、アプリが探す種類（API-SPOT-TILES「抜き出しの条件」）だけに絞る
-3. **make**: `make_tiles.py` で、geohash 5 桁ごとの JSON にする。抽出を読んでいる間に、スポットの Wikidata の値も取る（下の「Wikidata の値を足す」）
+3. **make**: `make_tiles.py` で、geohash 5 桁ごとの JSON にする。抽出を読んでいる間に、スポットの Wikidata の値と、自治体が公開する地域の催しも取る（下の「Wikidata の値を足す」「地域の催しを足す」）
 4. **publish**: `publish.py` で、S3 に上げる
 
 ### 中身が変わったタイルだけ上げる
@@ -215,6 +216,30 @@ OSM のスポットの多くには、`wikidata=Q1146088` のように Wikidata �
 - **公開の API の決まりを守る**: 名乗る `User-Agent` を付け、1 つずつ順に送り、`maxlag`（サーバーが遅れているときは断ってもらう印）を付けます。ただし Wikidata の `maxlag` は、検索サービスの遅れも数えます。これは編集するボットを抑えるためのものなので、読むだけのこのバッチは、その種類の遅れのときだけ `maxlag` を外して送り直します
 
 OSM の結び付きが間違っていることもあります（像に、その人物の項目が付いているなど）。項目の種類が人・会社・市区町村だけのもの、項目の位置がスポットから 2 km より離れているものは使いません。
+
+### 地域の催しを足す
+
+アプリは、近くで今日開かれる祭りや朝市を雑談と予告の話題にします（[platform REQ-LOCAL-EVENTS](https://github.com/duwenji/yorisoi-platform/blob/main/docs/requirements/REQ-LOCAL-EVENTS.md)）。催しのもとは、自治体がオープンデータとして公開する「イベント一覧」の CSV です（デジタル庁の自治体標準オープンデータセット）。バッチは、スポットと同じ週 1 回の実行の中で、それを集めて `events` という 3 つ目の層にします。
+
+```mermaid
+flowchart LR
+    CAT["データカタログ<br/>BODIK・東京都（CKAN）"] -->|"題名にイベントを含む CSV を探す"| GET["CSV を取る<br/>（ETag で変わったものだけ）"]
+    GET --> ROW["行を読む<br/>日付・時刻・列の名前の違い"]
+    ROW --> PICK["選ぶ<br/>30 日以内・立ち寄れる催しだけ"]
+    PICK --> LOC["位置を決める<br/>緯度経度 → スポット → 住所"]
+    LOC --> TILE["v1/events/{geohash}.json"]
+```
+
+コードは [tiles/events.py](https://github.com/duwenji/yorisoi-console/blob/main/tiles/events.py)（集める・位置を決める）、[tiles/event_rows.py](https://github.com/duwenji/yorisoi-console/blob/main/tiles/event_rows.py)（行の読み方と選び方）、[tiles/isj.py](https://github.com/duwenji/yorisoi-console/blob/main/tiles/isj.py)（住所から位置）、設定は [tiles/events_config.json](https://github.com/duwenji/yorisoi-console/blob/main/tiles/events_config.json) です。
+
+- **探す**: データカタログは CKAN という仕組みで動いていて、`package_search` という API で検索できます。題名に「イベント」を含むデータセットを探し、1 年以上更新されていない CSV は取りません。自治体のサーバーに負担をかけないよう、同じサーバーには 1 つずつ、1 秒空けて送り、前の回の `ETag` を付けて変わっていないものは取り直しません
+- **読む**: 標準の形でも、版によって列の名前が違い（`住所` と `所在地_連結表記`）、英語の列名で書かれた一覧もあります。日付も `2026/11/21`・`令和8年11月21日` などさまざまです。`event_rows.py` は、知っている書き方の違いを標準の名前にそろえ、日付が日まで分からない行（「4月下旬」など）は使いません
+- **選ぶ**: 作った日から 30 日先までに開かれ、通りがかりに立ち寄れる催しだけを残します。定員や申し込みのある行、講座・相談・説明会のような言葉を含む行は外し、祭り・朝市・展示などの言葉を含む行を残します
+- **位置を決める**: 緯度経度があればそれを、会場の名前と同じスポットが近くに 1 つだけあればその位置を使います。どちらもなければ、住所を国土交通省の位置参照情報（街区・大字の代表点の一覧）と照らして位置を求めます。番地まで合えば `point`、町の名前までしか合わなければ `area` とし、アプリは `area` の催しの距離や方角を言いません
+- **配る**: 催しのあるタイルだけを置き、ないタイルは 404 にします。タイル全体は OSM と同じ ODbL で配りますが、催しの中身は自治体のライセンス（CC BY 4.0 など）のままなので、催しごとに `source`（自治体・データセット・ライセンス）を持たせ、`LICENSE.txt` に使ったデータセットの一覧を書きます
+- **知らせる**: 毎回、残した数・外した数をデータセットごとに数え、SNS で運営にメールします。タスクのロールに SNS へ送る権限（`grantPublish`）と、宛先（環境変数 `TOPIC_ARN`）を渡しています
+
+やってみると、使える行はとても少ないことが分かりました。2026 年 11 月の試しでは、約 200 の CSV・3,000 行あまりから、残ったのは全国で十数件でした。多くの自治体で一覧の更新が止まっていて、ほとんどの行が 30 日の外だったためです。オープンデータを使うときは、形が合っていても中身が新しいとは限らないことを覚えておいてください。
 
 ### 壊れたデータで差し替えない
 
@@ -436,6 +461,13 @@ S3 への書き込みの回数（約 49 万ファイル）の費用を抑える�
 <summary>問 4. タイルの数が前の週より 1 割を超えて減ったとき、バッチはどうしますか。運営はそれをどう知りますか。</summary>
 
 何も変えずに終了コード `2` で止まり、前の週のタイルがそのまま配られ続けます。タスクが `0` 以外の終了コードで止まると、EventBridge のルールがその出来事を拾い、SNS から運営にメールが届きます。
+
+</details>
+
+<details>
+<summary>問 5. 地域の催しの層では、催しのないタイルを置かず 404 にしています。base の層の 404 とは意味がどう違いますか。</summary>
+
+`base`・`shops` の 404 は「日本の範囲の外」で、アプリはその検索を Overpass に問い合わせます。`events` の 404 は「そのタイルに催しがない」だけなので、アプリは催しがないものとして続け、Overpass には問い合わせません。催しのあるタイルはごく一部なので、空のタイルを全国に置かずに済みます。
 
 </details>
 

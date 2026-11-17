@@ -118,7 +118,7 @@ flowchart LR
 | [8-7 SQS・SES・KMS](08-aws/07-sqs-ses-kms.md) | 待ち行列とデッドレターキュー、少なくとも 1 回と冪等、メールを送る前の準備、KMS の鍵ポリシー |
 | [8-8 Kotlin の Lambda](08-aws/08-kotlin-lambda.md) | `validator`、`RequestHandler`、zip の形、JVM の起動を速くする工夫、S3 のイベントが 2 回来るとき |
 | [8-9 運営の AI の中継](08-aws/09-ai-relay.md) | 別のスタック、REST API と WAF、使い捨ての値と Play Integrity とトークン、回数と予算を条件つきの更新で守る、Parameter Store、Bedrock の Converse、残さないものをテストで守る |
-| [8-10 スポットのタイル配信](08-aws/10-spot-tiles.md) | 3 つ目のスタック、Lambda ではなく Fargate、公開サブネットだけで NAT なしの VPC、Scheduler で毎週動かす、変わったタイルだけ上げる、減ったら差し替えない、失敗を EventBridge のルールで拾う。NAT の守りをテストで壊す |
+| [8-10 スポットのタイル配信](08-aws/10-spot-tiles.md) | 3 つ目のスタック、Lambda ではなく Fargate、公開サブネットだけで NAT なしの VPC、Scheduler で毎週動かす、変わったタイルだけ上げる、自治体のオープンデータから地域の催しを足す、減ったら差し替えない、失敗を EventBridge のルールで拾う。NAT の守りをテストで壊す |
 | [8-11 見張りと費用](08-aws/11-watch-and-cost.md) | 3 つのスタックの知らせ方、警報の数字の 3 つの出どころ（AWS の数字・EMF・出来事）、成功が来ないことを見張る、SNS の購読、ログの期間と書かないもの、タグで分ける費用と予算が数えるもの。3 つのテンプレートから見張りを一覧する |
 | [8-12 その場の素材（スタジオ・一言）](08-aws/12-studio.md) | 4 つ目のスタック、Parameter Store の名前でスタックをつなぐ、別のスタックの表をキーで絞って読む、区画ごとのパーティション、署名付き POST で音声を上げる、Transcribe を待たずに出来事で続ける、安い確認を先に、名前を出さない数 |
 
