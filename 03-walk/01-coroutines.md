@@ -22,7 +22,7 @@
 | 近くのスポットを Overpass に聞く | 1〜数秒 |
 | AI に解説を作ってもらう | 数秒〜十数秒 |
 | 天気を Open-Meteo に聞く | 1 秒前後 |
-| 30 秒ごとのタイマー | 30 秒 |
+| 3 秒ごとのタイマー | 3 秒 |
 
 Android の画面は **メインスレッド** という 1 本の流れで描かれています。メインスレッドで AI の返事を 10 秒待つと、その間、画面は固まり、ボタンも押せません。数秒続くと、Android は「アプリが応答していません」と表示します。
 
@@ -114,20 +114,23 @@ val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
 ## タイマー: キャンセルできるループ
 
-散歩中は、位置が変わらなくても（立ち止まっていても）、休憩の声かけや天気の確認のために定期的に判断する必要があります。`WalkService` のタイマーです。
+散歩中は、位置が変わらなくても（立ち止まっていても）、休憩の声かけや天気の確認のために定期的に判断する必要があります。話し終えたらすぐ次のもの（チャンネルの素材や雑談）を出せるように、判断は 3 秒ごとです（platform [REQ-NEARBY-TALK](https://github.com/duwenji/yorisoi-platform/blob/main/docs/requirements/REQ-NEARBY-TALK.md) D-19）。`WalkService` のタイマーです。
 
 ```kotlin
-/** Location updates stop while the user stands still, so rests and time-based talk need a clock. */
+/**
+ * The walk's tick (platform REQ-NEARBY-TALK D-19): every [TICK_MS] the walk decides what to say, so
+ * the next thing comes soon after the air is free. Location updates stop while the user stands still.
+ */
 private fun startTicker() = lifecycleScope.launch {
     while (isActive) {
-        delay(TICK_MS)            // 30 秒
+        delay(TICK_MS)            // 3 秒
         lastLocation?.let { refreshWeather(it) }
         maybeTalk()
     }
 }
 ```
 
-- `delay(30_000)` は 30 秒の一時停止。`Thread.sleep` と違い、**スレッドを止めない**。待っている間、スレッドはほかの仕事ができる
+- `delay(3_000)` は 3 秒の一時停止。`Thread.sleep` と違い、**スレッドを止めない**。待っている間、スレッドはほかの仕事ができる
 - `isActive` は、このコルーチンがキャンセルされていないか
 - 散策を終えて `WalkService` が壊されると、`lifecycleScope` がキャンセルされ、ループも止まる。止める処理を自分で書く必要はない
 
@@ -212,7 +215,7 @@ private inline fun talk(block: () -> Unit) {
 }
 ```
 
-`withLock` は「空くまで待つ」でしたが、`tryLock()` は「空いていれば入る、空いていなければ **すぐ諦める**」です。AI が次の言葉を作っている最中に別の出来事が起きても、待たせずに見送ります。見送った出来事は、30 秒後のタイマーでもう一度判断されます（コメント: "wait for the next tick"）。話しかけがたまって、あとで続けざまにしゃべり出すことがありません。
+`withLock` は「空くまで待つ」でしたが、`tryLock()` は「空いていれば入る、空いていなければ **すぐ諦める**」です。AI が次の言葉を作っている最中に別の出来事が起きても、待たせずに見送ります。見送った出来事は、3 秒後のタイマーでもう一度判断されます（コメント: "wait for the next tick"）。話しかけがたまって、あとで続けざまにしゃべり出すことがありません。
 
 `finally` で必ず `unlock` しているのは、`block` の中で例外が起きても鍵を返すためです。返し忘れると、二度と話せなくなります。
 
