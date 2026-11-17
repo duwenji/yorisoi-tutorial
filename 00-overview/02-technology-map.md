@@ -81,7 +81,7 @@ flowchart TB
 | 鍵 | AWS KMS | 承認済みチャンネル・リストへの署名 | 6・8 |
 | 機械審査 | Kotlin の Lambda、コア・プロンプト・パック | 申請されたパッケージと素材集をアプリと同じ規則で確かめる | 8 |
 | 運営の AI | API Gateway（REST API）・AWS WAF・Amazon Bedrock・Parameter Store | アプリからの AI の呼び出しを、運営の負担で中継する（管理システムとは別のスタック） | 8 |
-| スポットのタイル | ECS（Fargate）・VPC・EventBridge・S3・CloudFront | OSM から日本全体のスポットを週 1 回タイルにして配る。スポットには Wikidata の値も入れる（3 つ目のスタック） | 8 |
+| スポットのタイル | ECS（Fargate）・VPC・EventBridge・S3・CloudFront | OSM から日本全体のスポットを週 1 回タイルにして配る。スポットには Wikidata の値も入れ、自治体のオープンデータから地域の催しの層も作る（3 つ目のスタック） | 8 |
 | 見張りと費用 | CloudWatch・SNS・AWS Budgets | 止まったら運営にメールする、費用をタグで分けて見る | 8 |
 | 画面 | React 19、Vite、react-router | 運営・チャンネル提供者・素材提供者の画面 | 9 |
 | ログイン（画面） | oidc-client-ts | ブラウザから Cognito にログインする | 9 |

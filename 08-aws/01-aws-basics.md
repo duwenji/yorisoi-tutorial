@@ -51,7 +51,7 @@
 |---|---|---|---|
 | `YorisoiConsole-<env>` | [bin/app.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/bin/app.ts) | チャンネル管理システム。申請を審査し、承認済みチャンネル・リストを署名して公開する | 8-2〜8-8 |
 | `YorisoiAiRelay-<env>` | [bin/relay.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/bin/relay.ts) | 運営の AI の中継。アプリからの AI の呼び出しを運営の負担で中継する | [8-9](09-ai-relay.md) |
-| `YorisoiSpotTiles-<env>` | [bin/tiles.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/bin/tiles.ts) | スポットのタイル。OpenStreetMap から毎週タイルを作って配る | [8-10](10-spot-tiles.md) |
+| `YorisoiSpotTiles-<env>` | [bin/tiles.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/bin/tiles.ts) | スポットのタイル。OpenStreetMap と自治体の催しの一覧から毎週タイルを作って配る | [8-10](10-spot-tiles.md) |
 | `YorisoiLocalMaterials-<env>` | [bin/local-materials.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/bin/local-materials.ts) | その場の素材（区画ごとに運営から取る素材）。素材提供者が出すスタジオ（お知らせ）と、場所に置く一言を、それぞれ置いて配る | [8-12](12-studio.md) |
 
 `<env>` は `dev`（開発用）か `prod`（本番）です。4 つは同じアカウントに置きますが、CDK のアプリごと分けています。1 つの配備の失敗や障害が、ほかを巻き込まないようにするためです。スタジオだけは、中継の表と、管理システムの配備と、Parameter Store の名前でつながっています（[8-12](12-studio.md)）。スタジオを除く 3 つに共通する「止まったら運営に知らせる」仕組みと費用の見方は [8-11](11-watch-and-cost.md) でまとめて読みます。
@@ -97,7 +97,7 @@
 全部の図: [tiles-all.png](images/tiles-all.png)
 
 - Weekly が Batch（Fargate）を Cluster の上・Vpc の中で動かす。Batch は外の Geofabrik から抽出を取り、Tiles に置き、Cdn のキャッシュを消す。アプリは Cdn から読む
-- BatchFailed は Cluster を見張り、バッチの失敗を Alarms に渡し、運営にメールが届く
+- BatchFailed は Cluster を見張り、バッチの失敗を Alarms に渡し、運営にメールが届く。Batch は毎回、地域の催しのまとめも Alarms に送る
 
 **その場の素材（YorisoiLocalMaterials）**
 
