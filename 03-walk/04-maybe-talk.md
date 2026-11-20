@@ -41,7 +41,7 @@ flowchart TB
     CP -->|当たり| TCP["きっかけの素材"]
     CP --> SU{"④ 日の入りの 30〜5 分前"}
     SU -->|当たり| TSU["日の入りの一言"]
-    SU --> GAP{"前の発言から<br/>雑談の間隔がたったか"}
+    SU --> GAP{"話し終わってから<br/>黙る時間がたったか"}
     GAP -->|いいえ| X
     GAP --> F{"⑤ 状況に合った施設"}
     F -->|当たり| TF["施設の案内"]
@@ -129,7 +129,7 @@ class TalkEngine<S : TalkGates<G>, D : Any, G>(val rules: List<TalkRule<S, D, G>
 | ゲート | 開いている条件 | 使うルール |
 |---|---|---|
 | `SPOT_GAP` | 前のスポットの案内から、頻度の設定の間隔がたった | スポット |
-| `CHAT_GAP` | 前に何か話してから、雑談の間隔がたった | 施設・休憩・区切り |
+| `CHAT_GAP` | オンエアでなく、話し終わって（オンエアが空いて）から黙る時間がたった | 施設・休憩・区切り |
 | `MOVING` | 2 分以上とどまっていない | スポット・地点 |
 | `SETTLED` | チャンネルを変えた直後（1 分）でない | スポット・地点・休憩・区切り |
 
@@ -268,7 +268,7 @@ Rule("sunset", safety = true) { s ->
 
 `in 5..30` は「5 以上 30 以下」という範囲の判定です。コメントの "an empty range if the settings cross" に注目してください。設定で「何分前から」（30）より「何分前を過ぎたら知らせない」（5）を大きくしてしまうと、`35..30` のような **空の範囲** になり、何も当たりません。設定画面がこの組み合わせを保存させないのは、このためです（[Threshold.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/settings/Threshold.kt) の `conflicts`）。
 
-### ここから雑談の間隔を守る
+### ここから黙る時間を守る
 
 ①〜④（③b を含む）は「伝えるべきこと」でした。ここから下は「言ってもいいこと」なので、ルールに `CHAT_GAP` のゲートが付いています。前に何か話してから一定の時間（ふつうなら 3 分）がたつまでは、どれも聞かれません。
 
@@ -290,14 +290,14 @@ Rule("sunset", safety = true) { s ->
 | 最初に当たった 1 つだけ | `TalkEngine.decide` が最初の答えを返す | 1 回の判断で何個も話す |
 | 同じものは 1 回だけ | `alreadyThisWalk`・`mentionedFacilities`・`sunsetWarned`・`restRemarked` | 同じスポットや施設を何度も |
 | 種類ごとの間隔 | `weatherWarnedAt`・`SPOT_GAP`・`facilityMentionAt` | 同じ種類の話が続く |
-| 全体の間隔 | `CHAT_GAP`（`lastSpokeAt` と `level.minGapMs`） | 雑談が続く |
+| 全体の間隔 | `CHAT_GAP`（`WalkSession.silentMs` と `level.silenceMs`） | 雑談が続く |
 | オンエアの間は合間のものを出さない | `onAir()`（読み上げ・季節の歌・スタジオの音声） | 歌や音声の途中に、素材や雑談が割り込む |
 
 ### 語りの合間: チャンネルの素材が先、なければ雑談
 
 話すことがないとき（`TalkDecision.Nothing`）と、雑談の番が来たとき（`TalkDecision.Chat`）は、すぐ雑談にせず、まずチャンネルの **語りの合間のきっかけ**（`tick`）を試します（`WalkService.tickCues`、platform [API-CHANNEL-PACKAGE「語りの合間のきっかけ」](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-CHANNEL-PACKAGE.md)）。
 
-1. オンエアが空いていて、前の発言から `level.minGapMs` が過ぎているか（きっかけに `gapMin` があれば、それも）
+1. オンエアが空いてから `level.silenceMs` が過ぎているか（きっかけに `gapMin` があれば、前の発言からそれも）
 2. チャンネルの `tick` のきっかけを上から試し、最初に出せたものを出す（書いていないチャンネルは、省略形でスタジオ・一言）
 3. どれも出せなければ、雑談か季節の歌
 
@@ -305,23 +305,30 @@ Rule("sunset", safety = true) { s ->
 
 雑談は、立ち止まっているときも出ます（休憩の声かけが先に 1 回出ます。D-20）。
 
+雑談の番では、AI にその場で頼む前に、取り置いたものを先に話します（REQ-NEARBY-TALK D-22・D-23）。
+
+- **解説の続き**: スポットの解説を頼むとき、本文のあとに「続き：」で始まる余談を 1〜2 つ一緒に書かせます。次の合間に「そういえばさっきの〇〇、」と話します（スポットから 300 m 以内のときだけ）
+- **まとめて作った雑談**: ふつうの話題の雑談は、1 回の呼び出しで「1：」「2：」「3：」の 3 つを作らせ、1 つずつ話します。最後の 1 つを話している間に、次の 3 つを頼みます。5 分たったものや、スポット・施設などの話のあとは捨てます
+
+答えを目印で分けるのは `KeptLines` です。目印どおりでない答えは、全体を 1 つとして扱います。こうすると AI を呼ぶ回数が減り、話す前に AI の答えを待つこともなくなります。
+
 
 ### 話しかけの頻度: TalkLevel
 
-間隔の長さは、チャンネルの「話しかけの頻度」で決まります（[TalkLevel.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/settings/TalkLevel.kt)）。
+間隔の長さは、チャンネルの「話しかけの頻度」で決まります。黙る時間（`silenceMs`）は、話し始めからではなく、話し終わってから数えます。話し始めから数えると、長い解説のあとと短い雑談のあとで、黙っている時間が 1 分近く違ってしまうからです。話し終わりは、`WalkSession.noteAir` が 3 秒ごとの判定でオンエアが空いたのに気づいた時刻です（[TalkLevel.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/settings/TalkLevel.kt)）。
 
 ```kotlin
 enum class TalkLevel(
     val label: String,
     val spotGapMs: Long,          // スポットの案内どうしの間隔
-    val minGapMs: Long,           // 雑談の間隔
+    val silenceMs: Long,          // 話し終わってから黙る時間
     val milestoneDistanceM: Double,
     val milestoneIntervalMs: Long,
     val remarkOnRest: Boolean,    // 休憩の一言をするか
 ) {
-    QUIET("控えめ", 5 * MINUTE, 6 * MINUTE, 2000.0, 30 * MINUTE, remarkOnRest = false),
-    NORMAL("ふつう", 2 * MINUTE, 3 * MINUTE, 1000.0, 15 * MINUTE, remarkOnRest = true),
-    CHATTY("おしゃべり", 1 * MINUTE, 2 * MINUTE, 500.0, 8 * MINUTE, remarkOnRest = true),
+    QUIET("控えめ", 5 * MINUTE, 4 * MINUTE, 2000.0, 30 * MINUTE, remarkOnRest = false),
+    NORMAL("ふつう", 2 * MINUTE, 45 * SECOND, 1000.0, 15 * MINUTE, remarkOnRest = true),
+    CHATTY("おしゃべり", 1 * MINUTE, 20 * SECOND, 500.0, 8 * MINUTE, remarkOnRest = true),
 }
 ```
 
@@ -503,7 +510,7 @@ git status
 <details>
 <summary>問 1. 「控えめ」のチャンネルで、雷雨が近づきました。前の発言から 1 分しかたっていません。警告は話されますか。</summary>
 
-話されます。天気の急変は `TalkDecider.rules` のいちばん上にあり、ゲートがない（頻度の設定 `level.minGapMs` による `CHAT_GAP` に関係しない）からです。ただし、ほかの話をしている最中なら、話し終わってからの判断になります。
+話されます。天気の急変は `TalkDecider.rules` のいちばん上にあり、ゲートがない（頻度の設定 `level.silenceMs` による `CHAT_GAP` に関係しない）からです。ただし、ほかの話をしている最中なら、話し終わってからの判断になります。
 
 </details>
 
