@@ -152,7 +152,7 @@ flowchart LR
 | [11-3 GitHub Actions を読み比べる](11-github/03-actions.md) | 7 つのワークフロー、きっかけごとに試されるもの、4 つの CI の同じところと違うところ、`concurrency`・`if: failure()` と成果物・キャッシュ。CI を落としてログと成果物を読む |
 | [11-4 トークンと権限](11-github/04-tokens.md) | `GITHUB_TOKEN` の一生と `permissions`、ほかのリポジトリのパッケージを読める条件、フォークからのプルリクエスト、手元のトークン、強い鍵をシークレットに預けない設計。権限を外して拒まれるのを見る |
 | [11-5 GitHub Packages とタグ](11-github/05-packages-tags.md) | 3 つの置き場所、パッケージはリポジトリに従う、タグの押し方と名前の分け方、消さない・動かさない。すべてのタグが版と合っているかを確かめる |
-| [11-6 GitHub Pages と Releases](11-github/06-pages-releases.md) | `docs/` の一部だけを出す `_config.yml`、`relative_url`、Play に出した URL を変えない、Releases を使わない理由。練習用のリポジトリで Pages を出す |
+| [11-6 GitHub Pages と Releases](11-github/06-pages-releases.md) | platform の `site/` だけをワークフローで出す、ブランチから出すときの `_config.yml`、相対のリンク、Play に出した URL を変えるとき、Releases を使わない理由。練習用のリポジトリで Pages を出す |
 
 ### 技術カード
 

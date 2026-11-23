@@ -6,80 +6,132 @@
 
 ## この章で学ぶこと
 
-- GitHub Pages で、リポジトリの `docs/` の一部だけを Web に出す仕組み
-- `_config.yml` の `exclude`・`include` で、出すものと出さないものを分ける
-- Play に出したプライバシーポリシーの URL を変えてはいけない理由
+- GitHub Pages で、リポジトリの決めたフォルダだけを Web に出す仕組み
+- ブランチから出す方法（`_config.yml` の `exclude`・`include`）と、ワークフローで出す方法の違い
+- アプリのリポジトリが非公開でも、ストアに出すページを公開の場所に置く理由
+- Play に出したプライバシーポリシーの URL を変えるときにすること
 - GitHub Releases は何をするもので、散策ガイドがなぜ使っていないのか
 
 ## Pages で何を出しているか
 
-yorisoi-sanpoguide と yorisoi-cycleguide は、**`main` の `/docs` フォルダ** を GitHub Pages で出す作りです（設定は「Deploy from a branch」・`main`・`/docs`、組み立ては `legacy`）。
+アプリのリポジトリ（yorisoi-sanpoguide・yorisoi-cycleguide）は非公開です。無料のプランでは、非公開のリポジトリの Pages は使えません。そこで、ストアから散策者がたどるページだけを、公開のリポジトリ **yorisoi-platform の `site/`** に置き、Pages で出しています。
 
-> 🚧 2 つのアプリのリポジトリを非公開にしたので、無料のプランでは Pages が止まり、下の URL は今 404 を返します（`gh api repos/duwenji/yorisoi-sanpoguide/pages` も 404）。Play に登録したプライバシーポリシーが開けないので、公開の場所（公開のリポジトリ yorisoi-platform の Pages など）へ移し、Play の登録を直します。移すときの手順は、下の「URL を変えるとき」と同じです。この章の `curl` の結果は、Pages が動いていたときのものです。
-
-| アプリ | 出しているページ | 使い道 |
+| ページ | URL | 使い道 |
 |---|---|---|
-| 散策ガイド | トップ（`index.html`）、[プライバシーポリシー](https://duwenji.github.io/yorisoi-sanpoguide/policies/privacy-policy) | Play の「プライバシーポリシー」と「ウェブサイト」の欄（[10-3](../10-play/03-console.md)） |
-| CycleGuide | [プライバシーポリシー](https://duwenji.github.io/yorisoi-cycleguide/policies/privacy-policy) だけ | Play の「プライバシーポリシー」の欄 |
+| 散策ガイドの紹介 | https://duwenji.github.io/yorisoi-platform/sanpoguide/ | Play の「ウェブサイト」の欄（[10-3](../10-play/03-console.md)） |
+| 散策ガイドのプライバシーポリシー | https://duwenji.github.io/yorisoi-platform/sanpoguide/privacy-policy | Play の「プライバシーポリシー」の欄と、データ削除用の URL |
+| サイクルガイドの紹介・プライバシーポリシー | `…/cycleguide/`・`…/cycleguide/privacy-policy` | 同じ |
+| フォアグラウンドサービスの申告の動画 | `…/sanpoguide/foreground-service-demo.mp4` など | Play の申告の動画の欄 |
 
-`docs/` には、設計書・TODO・Play Console の手順書など、開発のための文書がたくさんあります。それらは GitHub のリポジトリの画面で読むもので、Web には出しません。
+```text
+yorisoi-platform/
+├── .github/workflows/pages.yml   … site/ を組み立てて Pages に出す
+├── docs/                         … 方針・要件・契約（Web には出さない）
+└── site/
+    ├── _config.yml
+    ├── index.html
+    ├── sanpoguide/   index.html・privacy-policy.md・foreground-service-demo.mp4
+    └── cycleguide/   index.html・privacy-policy.md・foreground-service-demo.mp4
+```
 
-## Jekyll と _config.yml
+プライバシーポリシーの正本はこの `site/` の Markdown です。アプリのリポジトリの文書（`play-console.md` など）は、ここを指しています。
 
-`build_type` が `legacy` のとき、GitHub は `docs/` を **Jekyll**（Markdown や HTML のひな形から Web のページを作る道具）で組み立てて出します。組み立ては、[11-3](03-actions.md) で見た `pages-build-deployment` のワークフローが、`main` に push するたびに行います。
+## ブランチから出すか、ワークフローで出すか
+
+Pages の出し方は 2 つあります。
+
+| 出し方 | 設定 | 出る範囲 |
+|---|---|---|
+| ブランチから（`build_type` が `legacy`） | 「Deploy from a branch」で `main` と `/`・`/docs` のどちらかを選ぶ | そのフォルダの全部。出したくないものは `_config.yml` の `exclude` で外す |
+| ワークフローで（`build_type` が `workflow`） | 「GitHub Actions」を選び、組み立てて出すワークフローを置く | ワークフローが組み立てたものだけ |
+
+ブランチから出す方法では、`/` か `/docs` しか選べません。platform の `docs/` には方針や契約の文書がたくさんあり、それらは GitHub のリポジトリの画面で読むものです。`docs/` を出して `exclude` で外していく作りにすると、あとから足した文書が勝手に Web に出るおそれがあります。そこで platform は **ワークフローで `site/` だけを組み立てて出す** 作りにしています。
+
+[.github/workflows/pages.yml](https://github.com/duwenji/yorisoi-platform/blob/main/.github/workflows/pages.yml) の要点:
+
+```yaml
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./site
+          destination: ./_site
+      - uses: actions/upload-pages-artifact@v3
+  deploy:
+    needs: build
+    environment: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
+```
 
 ```mermaid
 flowchart LR
-    M["main の docs/"] --> J["Jekyll<br/>（pages-build-deployment）"]
-    C["_config.yml<br/>exclude・include・theme"] --> J
-    J --> S["duwenji.github.io/yorisoi-sanpoguide/"]
+    M["main の site/"] --> J["Jekyll<br/>（jekyll-build-pages）"]
+    C["site/_config.yml"] --> J
+    J --> A["成果物<br/>（upload-pages-artifact）"]
+    A --> D["deploy-pages"]
+    D --> S["duwenji.github.io/yorisoi-platform/"]
 ```
 
-yorisoi-sanpoguide の [docs/_config.yml](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/docs/_config.yml):
+| 部分 | 意味 |
+|---|---|
+| `paths` | `site/` かワークフローを変えたときだけ動く。`docs/` の変更では動かない |
+| `workflow_dispatch` | 手で動かせる（`gh workflow run Pages`）。Pages の設定より先にマージして失敗したときに出し直せる |
+| `pages: write`・`id-token: write` | Pages に出すための権限。`GITHUB_TOKEN` の既定は `read` なので、ここで足す（[11-4](04-tokens.md)） |
+| `source: ./site` | Jekyll が組み立てるのは `site/` だけ |
+
+`site/_config.yml` は、出すものが `site/` だけなので `exclude` も `include` も要りません。
 
 ```yaml
-# GitHub Pages (main, /docs) publishes the landing page and privacy policy; the rest is for the repository.
-title: 散策ガイド
+title: yorisoi
 lang: ja
-exclude: ["*.md", "*.csv", "design"]
-include: ["privacy-policy.md"]
 theme: jekyll-theme-primer
-plugins: ["jekyll-redirect-from"]
 defaults:
   - scope: { path: "" }
     values: { layout: default }
 ```
 
-| 行 | 意味 |
-|---|---|
-| `exclude: ["*.md", "*.csv", "design"]` | Markdown と CSV と、設計のフォルダ（構成図の HTML がある）は、すべて出さない |
-| `include: ["privacy-policy.md"]` | ただし、プライバシーポリシー（`policies/privacy-policy.md`）だけは出す。`include` はファイルの名前で当てはめるので、フォルダの中にあっても当たる |
-| `theme: jekyll-theme-primer` | GitHub が用意している見た目（GitHub の画面に似た文字と色） |
-| `plugins: ["jekyll-redirect-from"]` | 古い URL から新しい URL へ転送するページを作る（下の「URL を変えるとき」） |
-| `defaults` の `layout: default` | すべてのページに、そのテーマの枠（見出し・タイトル）を付ける |
+Pages をワークフローで出す設定にするのは 1 回だけです（リポジトリの Settings → Pages で「GitHub Actions」を選んでも同じ）。
 
-**「全部出して、隠したいものを外す」ではなく、「全部外して、出したいものだけ戻す」** 書き方です。あとから `docs/` に文書を足しても、勝手に Web に出ることはありません。
+```sh
+gh api -X POST repos/duwenji/yorisoi-platform/pages -f build_type=workflow
+```
 
 実際に確かめると:
 
 ```sh
-for p in "" policies/privacy-policy privacy-policy TODO README design/architecture.html; do
-  curl -s -o /dev/null -w "%{http_code} /$p\n" "https://duwenji.github.io/yorisoi-sanpoguide/$p"
+b=https://duwenji.github.io/yorisoi-platform
+for p in "" sanpoguide/ sanpoguide/privacy-policy cycleguide/privacy-policy sanpoguide/foreground-service-demo.mp4 docs/README; do
+  curl -s -o /dev/null -w "%{http_code} %{content_type} /$p\n" "$b/$p"
 done
 ```
 
 ```text
-200 /
-200 /policies/privacy-policy
-200 /privacy-policy
-404 /TODO
-404 /README
-404 /design/architecture.html
+200 text/html; charset=utf-8 /
+200 text/html; charset=utf-8 /sanpoguide/
+200 text/html; charset=utf-8 /sanpoguide/privacy-policy
+200 text/html; charset=utf-8 /cycleguide/privacy-policy
+200 video/mp4 /sanpoguide/foreground-service-demo.mp4
+404 text/html; charset=utf-8 /docs/README
 ```
 
-`policies/privacy-policy.md` は `policies/privacy-policy.html` に組み立てられ、`.html` を付けずに `/policies/privacy-policy` でも開けます。`/privacy-policy` が 200 なのは、次の節の転送のページがあるからです。
+`privacy-policy.md` は `privacy-policy.html` に組み立てられ、`.html` を付けずに開けます。`docs/` は出ていません。動画が `video/mp4` で返るので、Play の審査の人はブラウザでそのまま再生できます（GitHub のファイルのページはダウンロードになり、非公開のリポジトリなら開けもしません）。
 
-トップの [docs/index.html](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/docs/index.html) は、先頭に Jekyll の設定（front matter）を持つ HTML です。
+紹介のページ [site/sanpoguide/index.html](https://github.com/duwenji/yorisoi-platform/blob/main/site/sanpoguide/index.html) は、先頭に Jekyll の設定（front matter）を持つ HTML です。
 
 ```html
 ---
@@ -88,29 +140,31 @@ title: 散策ガイド
 ---
 <h1>散策ガイド</h1>
 …
-<p>詳しくは<a href="{{ '/policies/privacy-policy' | relative_url }}">プライバシーポリシー</a>をご覧ください。</p>
+<p>詳しくは<a href="privacy-policy">プライバシーポリシー</a>をご覧ください。</p>
 ```
 
-`{{ '/policies/privacy-policy' | relative_url }}` は、Jekyll がサイトの場所（`/yorisoi-sanpoguide`）を前に付けて、`/yorisoi-sanpoguide/policies/privacy-policy` にしてくれる書き方です。`/policies/privacy-policy` と直接書くと、`duwenji.github.io/policies/privacy-policy`（別のサイト）を指してしまいます。
+`href="privacy-policy"` は、今のページ（`/yorisoi-platform/sanpoguide/`）からの相対の場所なので、`/yorisoi-platform/sanpoguide/privacy-policy` を指します。`/privacy-policy` のように `/` で始めると `duwenji.github.io/privacy-policy`（別のサイト）を指してしまいます。サイトの根からの場所を書きたいときは、Jekyll の `{{ '/sanpoguide/privacy-policy' | relative_url }}` を使うと、サイトの場所（`/yorisoi-platform`）を前に付けてくれます。
 
 ## URL を変えるとき
 
-プライバシーポリシーの URL は、Play Console に登録してあり、ストアの掲載ページから散策者がたどります。ファイルの置き場所や名前を変えると URL も変わるので、次の 3 つを一緒に行います。
+プライバシーポリシーの URL は、Play Console に登録してあり、ストアの掲載ページから散策者がたどります。ファイルの置き場所や名前、リポジトリの名前や見える範囲を変えると、URL が変わるか開けなくなるので、次を一緒に行います。
 
-1. **古い URL から転送する**: 動かしたファイルの先頭の front matter に、古い URL を書く。`jekyll-redirect-from` が、古い URL に新しい URL へ移るだけのページを作る
+1. **新しい場所で出す**: 上の `curl` で、新しい URL が 200、出したくないページが 404 か確かめる
+2. **Play の登録を直す**:
 
-   ```yaml
-   ---
-   redirect_from: ["/privacy-policy.html"]
-   ---
-   ```
+   | 登録 | 直し方 |
+   |---|---|
+   | データ削除用の URL | データ セーフティの CSV（`node tools/play.mjs data-safety docs/operations/play-data-safety.csv`。[10-4](../10-play/04-api.md)） |
+   | 連絡先のウェブサイト | `node tools/play.mjs edit --contact --commit`（`play-console.md` の URL を送る） |
+   | プライバシーポリシー・申告の動画 | API がないので Play Console の画面で入れ直す |
 
-2. **Play の登録を直す**: 「アプリのコンテンツ」のプライバシーポリシーの URL は Play Console の画面で、データ削除用の URL はデータ セーフティの CSV（`node tools/play.mjs data-safety docs/operations/play-data-safety.csv`。[10-4](../10-play/04-api.md)）で直す
-3. **出ているページを確かめる**: 上の `curl` で、新しい URL と古い URL が 200、要らないページが 404 か
+3. **古い URL から転送する（出せるなら）**: 同じサイトの中でファイルを動かしただけなら、動かしたファイルの front matter に `redirect_from: ["/古い場所.html"]` を書くと、`jekyll-redirect-from`（`_config.yml` の `plugins` に足す）が転送のページを作る。転送は URL の `#` から後ろ（節へのリンク）を引き継がないので、節を指す URL は登録し直す
 
-リポジトリの名前を変えるときも、Pages の URL が変わるので同じです（[11-1](01-git-and-repos.md)）。転送のページは JavaScript と meta refresh で移るので、URL の `#` から後ろ（節へのリンク）は引き継がれません。節を指す URL は新しいものに登録し直します。
+散策ガイドとサイクルガイドは、リポジトリを非公開にして古いサイトそのものが止まったので、転送は作れませんでした。新しい URL を Play に登録し直しています。
 
-プライバシーポリシーの **中身** を変えるとき（たとえば外に送る情報を足したとき）の順番は、[10-3](../10-play/03-console.md) で見ました。Pages は `main` に入ると数十秒で出るので、アプリのリリースより先にマージできます。
+リポジトリの名前を変えるときも、Pages の URL が変わるので同じです（[11-1](01-git-and-repos.md)）。
+
+プライバシーポリシーの **中身** を変えるとき（たとえば外に送る情報を足したとき）の順番は、[10-3](../10-play/03-console.md) で見ました。アプリの PR と別に、platform の `site/` を直す PR を先にマージします。Pages は `main` に入ると 1 分ほどで出ます。
 
 ## Releases
 
@@ -143,7 +197,7 @@ Releases が役に立つのは、たとえば「Play を使わずに配るツー
 
 ## ハンズオン: 練習用のリポジトリで Pages を出す
 
-[11-2](02-pull-requests.md) の練習用のリポジトリで、`docs/` から 1 ページだけを出します。
+[11-2](02-pull-requests.md) の練習用のリポジトリ（公開）で、ブランチから出す方法を試し、`docs/` から 1 ページだけを出します。
 
 ```sh
 cd ~/practice/yorisoi-practice
@@ -162,6 +216,15 @@ defaults:
   - scope: { path: "" }
     values: { layout: default }
 ```
+
+| 行 | 意味 |
+|---|---|
+| `exclude: ["*.md"]` | Markdown はすべて出さない |
+| `include: ["hello.md"]` | ただし `hello.md` だけは出す。`include` はファイルの名前で当てはめるので、フォルダの中にあっても当たる |
+| `theme: jekyll-theme-primer` | GitHub が用意している見た目 |
+| `defaults` の `layout: default` | すべてのページに、そのテーマの枠（見出し・タイトル）を付ける |
+
+**「全部出して、隠したいものを外す」ではなく、「全部外して、出したいものだけ戻す」** 書き方です。あとから `docs/` に文書を足しても、勝手に Web に出ることはありません。
 
 `docs/hello.md` と、出さないつもりの `docs/notes.md` を置きます。
 
@@ -194,32 +257,34 @@ done
 
 ## つまずきやすいところ
 
-- **出すものだけを `include` する**: `docs/` に足した文書が勝手に出ないように
-- **サイトの中のリンクは `relative_url`**: プロジェクトのサイトは `/<リポジトリ>/` の下にある
-- **Play に登録した URL を変えるときは、転送と登録の直しを一緒に**: ファイルの置き場所・名前、リポジトリの名前、`exclude` を変えるとき
+- **非公開のリポジトリでは Pages を使えない（無料のプラン）**: ストアから開くページは公開のリポジトリに置く
+- **出すフォルダを決める**: ブランチから出すなら `exclude`・`include` で絞り、ワークフローで出すなら組み立てるフォルダを `site/` のように分ける
+- **ワークフローで出すなら、先に Pages の設定を「GitHub Actions」に**: 設定の前に動いたワークフローは失敗するので、`gh workflow run Pages` で出し直す
+- **サイトの中のリンクは相対か `relative_url`**: プロジェクトのサイトは `/<リポジトリ>/` の下にある
+- **Play に登録した URL を変えるときは、登録の直しを一緒に**: API で直せるもの（データ削除用の URL・ウェブサイト）と、画面で直すもの（プライバシーポリシー・申告の動画）がある
 - **アプリは Releases で配らない**: Play を通らない入れ方を作らない
 - **使わない下書きのリリースは消す**: ファイルが残り続ける
 
 ## 確認問題
 
 <details>
-<summary>問 1. <code>_config.yml</code> で <code>*.md</code> をすべて <code>exclude</code> し、<code>privacy-policy.md</code> だけを <code>include</code> しているのはなぜですか。</summary>
+<summary>問 1. platform は、なぜ <code>docs/</code> をブランチから出さず、ワークフローで <code>site/</code> だけを出しているのですか。</summary>
 
-`docs/` には開発のための文書がたくさんあり、それらは Web に出す必要がないからです。全部外して出したいものだけ戻す書き方なら、あとから文書を足しても、勝手に Web に出ることがありません。
-
-</details>
-
-<details>
-<summary>問 2. <code>docs/policies/privacy-policy.md</code> の名前を <code>docs/policies/privacy.md</code> に変え、ほかは何もしないと、何が起きますか。</summary>
-
-`include` が `privacy-policy.md` という名前で当てはめているので、ページそのものが出なくなります。Play Console に登録した `/policies/privacy-policy` も、転送している古い `/privacy-policy` も 404 になり、ストアの掲載ページからプライバシーポリシーが読めなくなります。名前を変えるなら、`include` を直し、古い URL を `redirect_from` に足し、Play の登録を直します。
+`docs/` には方針・要件・契約の文書がたくさんあり、Web に出す必要がないからです。ブランチから出す方法では `/` か `/docs` しか選べず、`exclude` で外し忘れた文書が出るおそれがあります。ワークフローで `site/` だけを組み立てれば、`docs/` に何を足しても Web には出ません。
 
 </details>
 
 <details>
-<summary>問 3. <code>index.html</code> のリンクを <code>href="/privacy-policy"</code> と書くと、どこを指しますか。</summary>
+<summary>問 2. アプリのプライバシーポリシーを、アプリのリポジトリではなく platform に置いているのはなぜですか。</summary>
 
-`https://duwenji.github.io/privacy-policy` です。プロジェクトのサイトは `https://duwenji.github.io/yorisoi-sanpoguide/` の下にあるので、別の場所を指してしまいます。`relative_url` を使うと、サイトの場所が前に付きます。
+アプリのリポジトリは非公開で、無料のプランでは Pages を使えないからです。ストアから散策者がたどるページは、だれでも開ける場所に置く必要があります。
+
+</details>
+
+<details>
+<summary>問 3. <code>site/sanpoguide/index.html</code> のリンクを <code>href="/privacy-policy"</code> と書くと、どこを指しますか。</summary>
+
+`https://duwenji.github.io/privacy-policy` です。プロジェクトのサイトは `https://duwenji.github.io/yorisoi-platform/` の下にあるので、別の場所を指してしまいます。`href="privacy-policy"`（今のページからの相対）か `relative_url` を使います。
 
 </details>
 

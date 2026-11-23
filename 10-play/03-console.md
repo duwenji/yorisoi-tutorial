@@ -73,13 +73,13 @@ Google の定義では、**端末の外に送るものは、送り先が運営�
 
 `ACCESS_BACKGROUND_LOCATION` を求めないのは、設計の選択です。「散策者が自分で始めた散策の間だけ、通知を出して追う」なら、フォアグラウンドサービスの位置で足ります。常に位置を取れるバックグラウンドの権限は、審査も散策者の目も厳しくなります。
 
-申告の動画は、リポジトリの `store/videos/` に置き、CDN（jsDelivr）の **コミットを固定した URL** を Play Console に入れています。`@main` のように枝の名前で指すと、CDN に古い版が残ることがあるからです（[play-console.md の「フォアグラウンドサービスの申告」](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/docs/operations/play-console.md#フォアグラウンドサービスの申告)）。
+申告の動画は、撮ったものをアプリのリポジトリの `store/videos/` に置き、同じ動画を公開の yorisoi-platform の `site/sanpoguide/` にも置いて、GitHub Pages の URL（https://duwenji.github.io/yorisoi-platform/sanpoguide/foreground-service-demo.mp4）を Play Console に入れています。審査の人がブラウザでそのまま再生できるように `video/mp4` で返る場所が要り、アプリのリポジトリは非公開でだれも開けないからです（[play-console.md の「フォアグラウンドサービスの申告」](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/docs/operations/play-console.md#フォアグラウンドサービスの申告)）。
 
 ## プライバシーポリシー
 
-位置の権限を使うアプリには、プライバシーポリシーの URL が要ります。散策ガイドは、[privacy-policy.md](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/docs/policies/privacy-policy.md) を GitHub Pages（リポジトリの `docs/` を Web に出す GitHub の機能）で公開する作りです（🚧 リポジトリを非公開にしたため今は Pages が止まっていて、公開の場所へ移します）。出すページの選び方と、URL を変えてはいけない理由は [11-6](../11-github/06-pages-releases.md) で見ます。
+位置の権限を使うアプリには、だれでも開けるプライバシーポリシーの URL が要ります。アプリのリポジトリは非公開なので、散策ガイドのポリシーは公開の yorisoi-platform の [site/sanpoguide/privacy-policy.md](https://github.com/duwenji/yorisoi-platform/blob/main/site/sanpoguide/privacy-policy.md) に置き、GitHub Pages（リポジトリのファイルを Web に出す GitHub の機能）で https://duwenji.github.io/yorisoi-platform/sanpoguide/privacy-policy に出しています。出し方と、URL を変えるときにすることは [11-6](../11-github/06-pages-releases.md) で見ます。
 
-ポリシーもコードと同じリポジトリにあるので、送る情報を変える PR で、ポリシーも一緒に直せます。
+ポリシーはアプリのコードと別のリポジトリにあります。送る情報を変えるときは、platform の `site/` を直す PR を先にマージして公開してから、アプリの PR を出します。
 
 ## ストアの掲載情報
 
