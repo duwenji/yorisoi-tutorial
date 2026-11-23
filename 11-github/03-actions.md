@@ -35,7 +35,7 @@ completed	success	Merge pull request #96 from duwenji/feat/agent-jvm	CI	main	pus
 completed	success	Merge pull request #95 from duwenji/feat/agent-app	CI	main	push	45123068325	9m14s	2026-11-23T06:17:07Z
 ```
 
-`main` に 1 回マージするたびに、CI（`push`）が 1 つ動いています。GitHub Pages を使っているリポジトリでは、GitHub が自動で用意する **`pages-build-deployment`**（きっかけは `dynamic`）も並びます。アプリのリポジトリを非公開にしてから、Pages は止まっています（[11-6](06-pages-releases.md)）。
+`main` に 1 回マージするたびに、CI（`push`）が 1 つ動いています。GitHub Pages をブランチから出しているリポジトリでは、GitHub が自動で用意する **`pages-build-deployment`**（きっかけは `dynamic`）も並びます。platform は Pages をワークフロー **`Pages`** で出すので、`site/` を変えたマージのときだけ、それも並びます（[11-6](06-pages-releases.md)）。
 
 ## きっかけごとに、何が試されるか
 

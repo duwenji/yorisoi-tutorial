@@ -80,10 +80,10 @@ cd ../yorisoi-cycleguide && git diff e8de2d5..main -- '*.gradle.kts' gradle/
 第 11 部は、ワークフローのファイルと、GitHub の上の設定（コードの外にあるもの）を説明しています。ワークフローの差分と、設定の今の値を見ます。
 
 ```sh
-cd ../yorisoi-platform && git diff a7384ca..main -- .github/ .gitattributes .gitignore
-cd ../yorisoi-sanpoguide && git diff 570d679..main -- .github/ .gitattributes .gitignore docs/_config.yml
+cd ../yorisoi-platform && git diff a7384ca..main -- .github/ .gitattributes .gitignore site/_config.yml
+cd ../yorisoi-sanpoguide && git diff 570d679..main -- .github/ .gitattributes .gitignore
 cd ../yorisoi-console && git diff acea8db..main -- .github/ .gitattributes .gitignore
-cd ../yorisoi-cycleguide && git diff e8de2d5..main -- .github/ .gitattributes .gitignore docs/_config.yml
+cd ../yorisoi-cycleguide && git diff e8de2d5..main -- .github/ .gitattributes .gitignore
 
 for r in yorisoi-platform yorisoi-sanpoguide yorisoi-console yorisoi-cycleguide; do
   echo "== $r"
@@ -101,7 +101,7 @@ gh api repos/duwenji/yorisoi-sanpoguide/releases --jq length
 - 見える範囲（公開は yorisoi-platform だけ）
 - 既定の権限が `read`
 - シークレットは console の `PACKAGES_TOKEN` だけ
-- Pages（今はどのリポジトリも 404）
+- Pages（platform だけ、ワークフローで `site/` を出す。アプリのリポジトリは 404）
 - ルールセットが 0（非公開のリポジトリは無料のプランでは API が 403 を返すので、公開の platform だけを見る）
 - リリースが 0
 
