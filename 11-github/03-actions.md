@@ -24,20 +24,18 @@
 | | [publish.yml](https://github.com/duwenji/yorisoi-cycleguide/blob/main/.github/workflows/publish.yml) | タグ `prompts-v*` | プロンプト・パックを公開 |
 | yorisoi-console | [ci.yml](https://github.com/duwenji/yorisoi-console/blob/main/.github/workflows/ci.yml) | PR、`main` への push | 型・テスト・画面のビルド・機械審査・CDK の合成 |
 
-このほかに、yorisoi-sanpoguide と yorisoi-cycleguide の Actions の画面には **`pages-build-deployment`** という実行が並びます。リポジトリにファイルはありません。GitHub Pages を使うと、GitHub が自動で用意するワークフローです（[11-6](06-pages-releases.md)）。
-
 ```sh
 gh run list -R duwenji/yorisoi-cycleguide --branch main --limit 4
 ```
 
 ```text
-completed	success	pages build and deployment	pages-build-deployment	main	dynamic	40204547931	41s	…
-completed	success	Merge pull request #31 from duwenji/release/1.4.0	CI	main	push	40204548290	2m56s	…
-completed	success	pages build and deployment	pages-build-deployment	main	dynamic	40202475785	38s	…
-completed	success	Merge pull request #30 from duwenji/feat/cues	CI	main	push	40202476182	3m8s	…
+completed	success	Merge pull request #98 from duwenji/docs/agent-canonical	CI	main	push	45165319040	5m19s	2026-11-23T11:27:03Z
+completed	success	Merge pull request #97 from duwenji/feat/thread-vars	CI	main	push	45135734376	8m55s	2026-11-23T08:04:43Z
+completed	success	Merge pull request #96 from duwenji/feat/agent-jvm	CI	main	push	45128603900	4m58s	2026-11-23T07:05:32Z
+completed	success	Merge pull request #95 from duwenji/feat/agent-app	CI	main	push	45123068325	9m14s	2026-11-23T06:17:07Z
 ```
 
-`main` に 1 回マージするたびに、CI（`push`）と Pages の組み立て（`dynamic`）が 1 つずつ動いています。
+`main` に 1 回マージするたびに、CI（`push`）が 1 つ動いています。GitHub Pages を使っているリポジトリでは、GitHub が自動で用意する **`pages-build-deployment`**（きっかけは `dynamic`）も並びます。アプリのリポジトリを非公開にしてから、Pages は止まっています（[11-6](06-pages-releases.md)）。
 
 ## きっかけごとに、何が試されるか
 
@@ -162,7 +160,7 @@ gh run download <実行の番号> -R duwenji/yorisoi-sanpoguide -n reports
 
 ### ランナーと時間
 
-`runs-on: ubuntu-latest` は、GitHub が用意する Linux の使い捨てのパソコンです。公開のリポジトリでは無料で使えます。1 回の時間は、platform の CI がおよそ 2 分、アプリがおよそ 3 分、console がおよそ 1 分強、公開がおよそ 5 分です。
+`runs-on: ubuntu-latest` は、GitHub が用意する Linux の使い捨てのパソコンです。公開のリポジトリでは無料で使えます。非公開のリポジトリでは、無料のプランだと月ごとに使える時間に上限があります（[GitHub の料金のページ](https://docs.github.com/ja/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions) を見てください）。1 回の時間は、platform の CI がおよそ 3 分、アプリがおよそ 5〜10 分、console がおよそ 4 分、プロンプト・パックの公開がおよそ 2 分です。アプリと console は非公開なので、この時間が上限に数えられます。
 
 ## ハンズオン: CI を落として読む
 

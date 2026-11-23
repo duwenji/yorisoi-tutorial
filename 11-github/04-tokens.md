@@ -10,7 +10,7 @@
 - `GITHUB_TOKEN` の一生と、`permissions` で権限を絞る書き方
 - ほかのリポジトリのパッケージを、自分の `GITHUB_TOKEN` で読める条件
 - 手元で GitHub Packages を読むトークンと、`gh` のトークンの違い
-- 4 つのリポジトリが **シークレットを 1 つも使っていない** 設計と、その理由
+- 強い力を持つ鍵を **シークレットに預けない** 設計と、その理由。預けているのは、読むだけのトークン 1 つ
 
 ## 3 つのもの
 
@@ -18,17 +18,22 @@
 |---|---|---|---|
 | `GITHUB_TOKEN` | そのワークフローの実行 | ジョブの間だけ、GitHub が自動で発行する | すべての CI と公開で使う |
 | 個人用のトークン（PAT） | 人（GitHub のアカウント） | 自分で作り、自分で預かる | 手元で GitHub Packages を読むとき |
-| シークレット（`secrets.名前`） | リポジトリ | GitHub の設定に預ける | **使っていない**（`GITHUB_TOKEN` だけ） |
+| シークレット（`secrets.名前`） | リポジトリ | GitHub の設定に預ける | console の `PACKAGES_TOKEN`（`read:packages` だけの個人用トークン）1 つだけ |
 
 ```sh
-gh api repos/duwenji/yorisoi-sanpoguide/actions/secrets --jq .total_count
+for r in platform sanpoguide cycleguide console; do
+  echo "$r $(gh api repos/duwenji/yorisoi-$r/actions/secrets --jq '[.secrets[].name]|join(",")')"
+done
 ```
 
 ```text
-0
+platform 
+sanpoguide 
+cycleguide 
+console PACKAGES_TOKEN
 ```
 
-4 つのリポジトリとも 0 です。`${{ secrets.GITHUB_TOKEN }}` は「シークレット」の書き方をしていますが、預けたものではなく、GitHub が実行のたびに作るものです。
+預けているのは console の 1 つだけです。`${{ secrets.GITHUB_TOKEN }}` は「シークレット」の書き方をしていますが、預けたものではなく、GitHub が実行のたびに作るものです。
 
 ## GITHUB_TOKEN
 
@@ -77,13 +82,19 @@ read
 | パッケージの持ち主のリポジトリ | 別のリポジトリの `GITHUB_TOKEN` で読めるか |
 |---|---|
 | 公開 | 読める（`packages: read` があれば） |
-| 非公開 | パッケージの設定の Manage Actions access で、読むリポジトリを 1 つずつ許したときだけ |
+| 非公開 | 読めない。Maven のパッケージは、持ち主のリポジトリの権限にそのまま従う（[11-5](05-packages-tags.md)）。読む側は、`read:packages` の個人用トークンを使う |
 
-非公開だったころ、アプリの CI が `Could not find io.github.duwenji.yorisoi:core-format:1.0.0` で落ちたことは、[5-3](../05-station-format/03-publish.md) で見ました。[11-2](02-pull-requests.md) の「公開前の版を取りにいった」ときと、**同じ文言** です。この文言だけでは「読む権限がない」と「その版がない」を見分けられないので、両方を疑います。
+console の機械審査は、アプリのプロンプト・パックを読みます。アプリのリポジトリを非公開にしたので、console の `GITHUB_TOKEN` では読めなくなりました。そこで、`read:packages` **だけ** を持つ classic の個人用トークンを作り、console のシークレット `PACKAGES_TOKEN` に預けています（[9-4](../09-console/04-ci.md)）。
+
+```yaml
+          GITHUB_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+```
+
+読めないときのエラーは `Could not find io.github.duwenji.yorisoi:core-format:1.0.0` のような文言です（[5-3](../05-station-format/03-publish.md)）。[11-2](02-pull-requests.md) の「公開前の版を取りにいった」ときと、**同じ文言** です。この文言だけでは「読む権限がない」と「その版がない」を見分けられないので、両方を疑います。
 
 ### フォークからのプルリクエスト
 
-公開のリポジトリには、だれでもフォーク（自分のアカウントへの写し）からプルリクエストを出せます。そのとき GitHub は、
+公開のリポジトリ（yorisoi-platform）には、だれでもフォーク（自分のアカウントへの写し）からプルリクエストを出せます。そのとき GitHub は、
 
 - `GITHUB_TOKEN` を **読み取りだけ** にする（`permissions` に何を書いていても）
 - シークレットを渡さない
@@ -119,9 +130,9 @@ gh api users/duwenji/packages?package_type=maven
 
 `repo` があっても、パッケージは読めません。**トークンごとに、持っている権限（スコープ）を確かめる** ことが大事です。
 
-## シークレットを使わない設計
+## 強い鍵をシークレットに預けない設計
 
-4 つのリポジトリの CI が持っている権限は、`GITHUB_TOKEN` の「読む」と、公開のときの「パッケージを書く」だけです。強い力を持つ鍵は、どれも CI の外にあります。
+4 つのリポジトリの CI が持っている権限は、`GITHUB_TOKEN` の「読む」と、公開のときの「パッケージを書く」と、console の `PACKAGES_TOKEN` の「パッケージを読む」だけです。`PACKAGES_TOKEN` は漏れても、読めるのはパッケージ（コアとプロンプト・パック）だけです。強い力を持つ鍵は、どれも CI の外にあります。
 
 | 強い力を持つもの | どこにあるか | CI に置かない理由 | 章 |
 |---|---|---|---|
@@ -212,14 +223,14 @@ gh issue list
 <details>
 <summary>問 2. yorisoi-platform を非公開のリポジトリにすると、アプリの CI はどうなりますか。どうすれば直りますか。</summary>
 
-アプリの CI の `GITHUB_TOKEN` では、yorisoi-platform のパッケージが読めなくなり、`Could not find io.github.duwenji.yorisoi:…` で落ちます。パッケージの設定の Manage Actions access で、アプリのリポジトリに読み取りを許すと直ります。
+アプリの CI の `GITHUB_TOKEN` では、yorisoi-platform のパッケージが読めなくなり、`Could not find io.github.duwenji.yorisoi:…` で落ちます。console がアプリのプロンプト・パックを読むのと同じく、`read:packages` だけの個人用トークンをアプリのリポジトリのシークレットに預け、Gradle に渡すと直ります。
 
 </details>
 
 <details>
-<summary>問 3. 4 つのリポジトリがシークレットを 1 つも使っていないことで、何が守られていますか。そのかわり何を人がしていますか。</summary>
+<summary>問 3. 署名の鍵・Play の鍵・AWS の権限をシークレットに預けていないことで、何が守られていますか。そのかわり何を人がしていますか。</summary>
 
-CI のワークフローに誤りがあったり、ワークフローが乗っ取られたりしても、署名の鍵・Play の鍵・AWS の権限が盗まれることはありません。そのかわり、リリースの署名・Play への送信・AWS への配備は、人が手元で行っています。
+CI のワークフローに誤りがあったり、ワークフローが乗っ取られたりしても、署名の鍵・Play の鍵・AWS の権限が盗まれることはありません。盗めるのは、パッケージを読むだけの `PACKAGES_TOKEN` です。そのかわり、リリースの署名・Play への送信・AWS への配備は、人が手元で行っています。
 
 </details>
 
