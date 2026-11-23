@@ -9,7 +9,7 @@
 
 ## カードの一覧
 
-✅ は執筆済みです（50 枚）。章を書くときに、その章で出てくる技術のカードを一緒に作りました。
+✅ は執筆済みです（51 枚）。章を書くときに、その章で出てくる技術のカードを一緒に作りました。
 
 ### 暗号
 
@@ -35,6 +35,7 @@
 | [OkHttp](okhttp.md) | ✅ | 第 4 部 |
 | [osmdroid](osmdroid.md) | ✅ | 第 4 部 |
 | [Android Keystore](android-keystore.md) | ✅ | 第 4 部 |
+| [function calling（tool use）](function-calling.md) | ✅ | 4-6、8-9 |
 
 ### TypeScript と Web
 
