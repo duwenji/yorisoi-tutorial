@@ -51,6 +51,8 @@ git clone https://github.com/duwenji/yorisoi-cycleguide.git
 git clone https://github.com/duwenji/yorisoi-console.git
 ```
 
+yorisoi-platform 以外の 3 つは非公開のリポジトリなので、取るには持ち主に招かれている必要があります（`gh auth login` でログインしておくと、`git clone` がそのアカウントで通ります）。
+
 ### Windows での改行コードの注意
 
 Git for Windows の既定（`core.autocrlf=true`）では、取得したファイルの改行が CRLF に変わります。SanpoGuide のチャンネルのプロンプトのように、**中身のバイト列がそのまま意味を持つファイル**（ハッシュを取る、署名する）は、改行が変わると別物になってしまいます。そのため SanpoGuide は `.gitattributes` でそうしたファイルを LF に固定しています。

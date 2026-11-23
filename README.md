@@ -73,6 +73,7 @@ flowchart LR
 | [4-3 AI を組み込む](04-outside/03-ai.md) | `LlmClient` と 2 つの実装、運営の AI と自分のキーの 2 つの経路（`AiGateway`・`RelayClient`）、プロンプトのファイルとテンプレート、チャンネルが変えられる部分と変えられない部分、定型文、キャッシュ、位置情報の扱い |
 | [4-4 声と音](04-outside/04-voice-sound.md) | TTS とオーディオフォーカス、背景音の合成（ノイズとフィルター）、AudioTrack、専用のスレッドと `@Volatile`。WAV に書き出して聞く |
 | [4-5 端末にデータを置く](04-outside/05-storage.md) | SharedPreferences と変えた値だけの保存、保存のキーは変えない、`AtomicFile`、記録の形は約束、スポット検索のキャッシュ（`cacheDir`）、開発者のための詳しい記録、Android Keystore での暗号化 |
+| [4-6 準備役: AI に道具を使わせる](04-outside/06-agent.md) | 話し手と準備役の分け方、function calling と道具の定義（JSON Schema）、事実を番号で持つ、`robots.txt` と同時の数、ページの文を道具を持つ AI に見せない、準備の上限、チャンネルの `agent` |
 
 ### 第 5 部 共有ライブラリ（コアとプロンプト・パック） ✅
 
@@ -149,7 +150,7 @@ flowchart LR
 | [11-1 Git と 5 つのリポジトリ](11-github/01-git-and-repos.md) | Git の 3 つの場所、5 つのリポジトリが GitHub の何を使っているか、`.gitignore` で秘密を入れない、`.gitattributes` で改行を固定する、実行の権限、改名で転送されるものと自分で直すもの。改行の固定を外してテストを落とす |
 | [11-2 ブランチとプルリクエスト](11-github/02-pull-requests.md) | ブランチの名前、説明の書き方、merge commit と `--first-parent`、番号で理由までたどる、複数のリポジトリにまたがる変更の順番（公開前の版で CI が落ちた実話）、使っていない仕組み（ルールセットなど）。練習用のリポジトリでプルリクエストを通す |
 | [11-3 GitHub Actions を読み比べる](11-github/03-actions.md) | 7 つのワークフロー、きっかけごとに試されるもの、4 つの CI の同じところと違うところ、`concurrency`・`if: failure()` と成果物・キャッシュ。CI を落としてログと成果物を読む |
-| [11-4 トークンと権限](11-github/04-tokens.md) | `GITHUB_TOKEN` の一生と `permissions`、ほかのリポジトリのパッケージを読める条件、フォークからのプルリクエスト、手元のトークン、シークレットを使わない設計。権限を外して拒まれるのを見る |
+| [11-4 トークンと権限](11-github/04-tokens.md) | `GITHUB_TOKEN` の一生と `permissions`、ほかのリポジトリのパッケージを読める条件、フォークからのプルリクエスト、手元のトークン、強い鍵をシークレットに預けない設計。権限を外して拒まれるのを見る |
 | [11-5 GitHub Packages とタグ](11-github/05-packages-tags.md) | 3 つの置き場所、パッケージはリポジトリに従う、タグの押し方と名前の分け方、消さない・動かさない。すべてのタグが版と合っているかを確かめる |
 | [11-6 GitHub Pages と Releases](11-github/06-pages-releases.md) | `docs/` の一部だけを出す `_config.yml`、`relative_url`、Play に出した URL を変えない、Releases を使わない理由。練習用のリポジトリで Pages を出す |
 
@@ -162,7 +163,7 @@ flowchart LR
 | 第 1 部: [Gradle](ref/gradle.md) | ✅ |
 | 第 2 部: [Jetpack Compose](ref/jetpack-compose.md)・[ViewModel と StateFlow](ref/viewmodel-stateflow.md) | ✅ |
 | 第 3 部: [Kotlin Coroutines](ref/kotlin-coroutines.md)・[Android のサービスと通知](ref/android-service-notification.md)・[Fused Location](ref/fused-location.md) | ✅ |
-| 第 4 部: [OkHttp](ref/okhttp.md)・[osmdroid](ref/osmdroid.md)・[Android Keystore](ref/android-keystore.md) | ✅ |
+| 第 4 部: [OkHttp](ref/okhttp.md)・[osmdroid](ref/osmdroid.md)・[Android Keystore](ref/android-keystore.md)・[function calling](ref/function-calling.md) | ✅ |
 | 第 5 部: [GitHub Actions](ref/github-actions.md)・[ジオハッシュ](ref/geohash.md) | ✅ |
 | 第 7 部: [npm workspaces](ref/npm-workspaces.md)・[OpenAPI](ref/openapi.md)・[Vitest](ref/vitest.md)・[Docker](ref/docker.md) | ✅ |
 | 第 6 部の 5 枚: [SHA-256](ref/sha-256.md)・[Ed25519](ref/ed25519.md)・[base64url と base32](ref/base64url-base32.md)・[AWS KMS](ref/aws-kms.md)・[Tink](ref/tink.md) | ✅ |
@@ -185,9 +186,11 @@ flowchart LR
 
 別リポジトリのコードや文書へのリンクは、GitHub 上でも開けるよう `main` のファイル・フォルダリンクにしています。手元でコードを追う場合は、[開発環境の準備](00-overview/03-setup.md)にあるとおり、3 つのリポジトリを同じ親フォルダに置いてください。シェルの例にある `../yorisoi-*` は、そのローカル配置で使うパスです。
 
+yorisoi-platform 以外のリポジトリ（SanpoGuide・CycleGuide・管理システム・このチュートリアル）は非公開です。リンク先を開けるのは、リポジトリに招かれた人だけです。
+
 コードは日々変わるので、行番号ではなく **ファイルと関数の名前** で場所を示しています。リンク先で見つからないときは、関数名で検索してください。見直しの手順は [MAINTENANCE.md](MAINTENANCE.md) にあります。
 
 | 項目 | 値 |
 |---|---|
-| 最後に照合した日 | 2026-10-26 |
-| 照合したコミット | yorisoi-platform `21028df`・yorisoi-sanpoguide `b8931f9`・yorisoi-console `6e0d89c`・yorisoi-cycleguide `40f6462` |
+| 最後に照合した日 | 2026-11-23 |
+| 照合したコミット | yorisoi-platform `a7384ca`・yorisoi-sanpoguide `570d679`・yorisoi-console `acea8db`・yorisoi-cycleguide `e8de2d5` |

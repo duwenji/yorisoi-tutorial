@@ -477,4 +477,4 @@ adb shell run-as io.github.duwenji.yorisoi.sanpoguide ls files shared_prefs
 
 ---
 
-前: [4-4 声と音](04-voice-sound.md) ／ 次: [5-1 Android に依存しない JVM ライブラリ](../05-station-format/01-jvm-library.md)
+前: [4-4 声と音](04-voice-sound.md) ／ 次: [4-6 準備役: AI に道具を使わせる](06-agent.md)

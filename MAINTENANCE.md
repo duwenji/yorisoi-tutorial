@@ -18,10 +18,10 @@
 [README.md](README.md) の「照合したコミット」から今の `main` までの差分を見ます。
 
 ```sh
-cd ../yorisoi-platform && git pull && git log --oneline 21028df..main
-cd ../yorisoi-sanpoguide && git pull && git log --oneline b8931f9..main
-cd ../yorisoi-console && git pull && git log --oneline 6e0d89c..main
-cd ../yorisoi-cycleguide && git pull && git log --oneline 40f6462..main
+cd ../yorisoi-platform && git pull && git log --oneline a7384ca..main
+cd ../yorisoi-sanpoguide && git pull && git log --oneline 570d679..main
+cd ../yorisoi-console && git pull && git log --oneline acea8db..main
+cd ../yorisoi-cycleguide && git pull && git log --oneline e8de2d5..main
 ```
 
 ファイル名だけを見るなら `git diff --stat <前回>..main` が便利です。
@@ -69,10 +69,10 @@ grep -rn "fun channelList\|export function verifyChannelList\|export async funct
 依存ライブラリの版が上がっていたら、該当する技術カード（`ref/`）の「版と公式ドキュメント」の表を直し、「最小の使い方」が今の版でも動くかを確かめます。AWS のサービスは、上限（例: KMS の Sign は 4,096 バイト）や料金が変わることがあるので、公式ドキュメントと料金のページも見直します。
 
 ```sh
-cd ../yorisoi-platform && git diff 21028df..main -- '*.gradle.kts' gradle/
-cd ../yorisoi-sanpoguide && git diff b8931f9..main -- '*.gradle.kts' gradle/
-cd ../yorisoi-console && git diff 6e0d89c..main -- '**/package.json'
-cd ../yorisoi-cycleguide && git diff 40f6462..main -- '*.gradle.kts' gradle/
+cd ../yorisoi-platform && git diff a7384ca..main -- '*.gradle.kts' gradle/
+cd ../yorisoi-sanpoguide && git diff 570d679..main -- '*.gradle.kts' gradle/
+cd ../yorisoi-console && git diff acea8db..main -- '**/package.json'
+cd ../yorisoi-cycleguide && git diff e8de2d5..main -- '*.gradle.kts' gradle/
 ```
 
 ### 7. GitHub の設定とワークフローを確かめる
@@ -80,29 +80,37 @@ cd ../yorisoi-cycleguide && git diff 40f6462..main -- '*.gradle.kts' gradle/
 第 11 部は、ワークフローのファイルと、GitHub の上の設定（コードの外にあるもの）を説明しています。ワークフローの差分と、設定の今の値を見ます。
 
 ```sh
-cd ../yorisoi-platform && git diff 21028df..main -- .github/ .gitattributes .gitignore
-cd ../yorisoi-sanpoguide && git diff b8931f9..main -- .github/ .gitattributes .gitignore docs/_config.yml
-cd ../yorisoi-console && git diff 6e0d89c..main -- .github/ .gitattributes .gitignore
-cd ../yorisoi-cycleguide && git diff 40f6462..main -- .github/ .gitattributes .gitignore docs/_config.yml
+cd ../yorisoi-platform && git diff a7384ca..main -- .github/ .gitattributes .gitignore
+cd ../yorisoi-sanpoguide && git diff 570d679..main -- .github/ .gitattributes .gitignore docs/_config.yml
+cd ../yorisoi-console && git diff acea8db..main -- .github/ .gitattributes .gitignore
+cd ../yorisoi-cycleguide && git diff e8de2d5..main -- .github/ .gitattributes .gitignore docs/_config.yml
 
 for r in yorisoi-platform yorisoi-sanpoguide yorisoi-console yorisoi-cycleguide; do
   echo "== $r"
   gh api repos/duwenji/$r --jq '{visibility,delete_branch_on_merge}'
   gh api repos/duwenji/$r/actions/permissions/workflow --jq .default_workflow_permissions
-  gh api repos/duwenji/$r/actions/secrets --jq .total_count
-  gh api repos/duwenji/$r/rulesets --jq length
+  gh api repos/duwenji/$r/actions/secrets --jq '[.secrets[].name]|join(",")'
+  gh api repos/duwenji/$r/pages --jq .html_url
 done
+gh api repos/duwenji/yorisoi-platform/rulesets --jq length
 gh api repos/duwenji/yorisoi-sanpoguide/releases --jq length
 ```
 
-公開のまま・既定の権限が `read`・シークレットが 0・ルールセットが 0・リリースが 0 でなくなっていたら、11-2・11-4・11-6 の該当する節を直します。
+次のどれかが変わっていたら、11-1・11-2・11-3・11-4・11-6 の該当する節を直します。
+
+- 見える範囲（公開は yorisoi-platform だけ）
+- 既定の権限が `read`
+- シークレットは console の `PACKAGES_TOKEN` だけ
+- Pages（今はどのリポジトリも 404）
+- ルールセットが 0（非公開のリポジトリは無料のプランでは API が 403 を返すので、公開の platform だけを見る）
+- リリースが 0
 
 ### 8. 生成した AWS の図をコピーし直す
 
-8-1 の図（`08-aws/images/`）は、yorisoi-console の `docs/design/diagrams/` のコピーです。console の図が描き直されていたら、コピーし直します。
+8-1 の図（`08-aws/images/`）は、yorisoi-console の `docs/design/diagrams/` のコピーです。console の図が描き直されていたら、コピーし直します。`infra/` が変わったのに図が描き直されていなければ、console の図（`npm run diagrams -w infra`）が古いので、先に console で描き直してもらいます。
 
 ```sh
-cd ../yorisoi-console && git diff --stat 6e0d89c..main -- docs/diagrams/ docs/design/diagrams/
+cd ../yorisoi-console && git diff --stat acea8db..main -- docs/design/diagrams/ infra/lib/ infra/bin/
 cp ../yorisoi-console/docs/design/diagrams/*.png ../yorisoi-tutorial/08-aws/images/
 ```
 

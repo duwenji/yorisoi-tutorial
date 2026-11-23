@@ -62,7 +62,7 @@ resources/                   パッケージに入れる素材（任意。第三
 {
   "format": 1,
   "id": "quiet",
-  "version": 1,
+  "version": 2,
   "name": "しずかに",
   "summary": "天気の急変・日の入り・施設など大事なお知らせと、開始・終了のあいさつだけ",
   "lang": "ja",
@@ -71,7 +71,7 @@ resources/                   パッケージに入れる素材（任意。第三
   "greeting": "ここからは静かに歩きます。大事なことだけお知らせしますね。",
   "talk": {
     "level": "quiet",
-    "events": { "spot": false, "revisit": false, "milestone": false, "rest": false, "start": true, "finish": true }
+    "events": { "spot": false, "revisit": false, "milestone": false, "rest": false, "start": true, "finish": true, "preview": false, "chat": false, "song": false, "localEvent": false }
   },
   "spots": { "prefer": [], "skip": [] },
   "guide": { "length": "short" },
@@ -98,10 +98,14 @@ data class StationManifest(
     val guideLength: GuideLength,
     val moodTone: Boolean,
     val sound: SoundChoice,
-    // …
+    val calendarPrefer: List<CalendarKind> = emptyList(),
+    val calendarSkip: List<CalendarKind> = emptyList(),
     val activities: Set<Activity> = setOf(Activity.WALK),
     val genres: Set<Genre> = emptySet(),
     val requires: Set<Feature> = emptySet(),
+    /** platform AGENT A-6: whether the preparer is used, and within what; [ChannelAgent.OFF] when left out. */
+    val agent: ChannelAgent = ChannelAgent.OFF,
+    // …
 )
 ```
 
@@ -112,7 +116,9 @@ data class StationManifest(
 | `talk.level` | `quiet`・`normal`・`chatty` の 3 つだけ |
 | `guide.length` | `short`・`normal`・`long` の 3 つだけ |
 | `mood.sound` | `auto`・`rain`・`waves`… の 7 つだけ |
-| `spots.prefer`・`skip` | 決まった 22 種類のスポットの名前だけ |
+| `spots.prefer`・`skip` | 決まった 27 種類のスポットの名前だけ |
+| `calendar.prefer`・`skip` | 決まった 10 種類の暦（`sekki`（二十四節気）・`kou`（七十二候）・`zassetsu`（雑節）・`holiday`（祝日）など）だけ |
+| `agent` | 準備役を使うか（`mode`）、調べてよい場面（`scenes`）、筋の型（`paths`）など。決まった語彙と数・長さの上限だけ（[4-6](../04-outside/06-agent.md)） |
 
 API-CHANNEL-PACKAGE の決定事項 F-3:
 
@@ -139,7 +145,9 @@ enum class TalkLevel(override val json: String) : JsonValue { QUIET("quiet"), NO
 
 ### 止められない出来事
 
-`talk.events` には、`spot`・`revisit`・`milestone`・`rest`・`start`・`finish` の 6 つしかありません。**天気の急変・日の入り・施設の案内は、項目そのものがない** ので、止める書き方がありません（F-4）。安全に関わる知らせは、どのチャンネルでも必ず話されます（[3-4](../03-walk/04-maybe-talk.md)）。
+`talk.events` に書けるのは、`spot`・`revisit`・`milestone`・`rest`・`start`・`finish` の 6 つと、あとから足した `preview`（予告）・`chat`（雑談）・`song`（季節の歌）・`calendar`（暦）・`localEvent`（近くの催し）です。**天気の急変・日の入り・施設の案内は、項目そのものがない** ので、止める書き方がありません（F-4）。安全に関わる知らせは、どのチャンネルでも必ず話されます（[3-4](../03-walk/04-maybe-talk.md)）。
+
+あとから足した 5 つは、書かなくてもよい項目です（`TalkEventKind` の `required = false`）。書いていなければ真（話す）として読みます（`StationValidator`）。項目を足しても、今あるチャンネルを書き直さずに済むようにしているのです。
 
 ## どのアプリで使えるチャンネルか
 

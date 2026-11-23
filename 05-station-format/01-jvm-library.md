@@ -55,7 +55,7 @@ flowchart LR
 
 2 つ目の理由で、コアとプロンプト・パックを分けています。チャンネルの形式はどのアプリでも同じなのでコアに、散歩の場面の見本や SanpoGuide のプロンプトの文面はそのアプリのものなのでプロンプト・パックに置きます。CycleGuide は、同じコアに自分のプロンプト・パック（yorisoi-cycleguide の `prompts`）を足しています。管理システムは、チャンネルの過ごし方（`activities`）を見て、散歩なら SanpoGuide の、自転車なら CycleGuide のプロンプト・パックで見本を作ります（両方なら両方）。パッケージ名も、コアとキットは `io.github.duwenji.yorisoi.core.*`・`io.github.duwenji.yorisoi.kit.*`、プロンプト・パックとアプリは `io.github.duwenji.yorisoi.sanpoguide.*` と分けています（ECOSYSTEM E-22）。
 
-Android の部品（音声・地図・AI の呼び出しなど）は、同じく yorisoi-platform の **キット**（`kit-voice`・`kit-llm`・`kit-geo`・`kit-mood`）にあります。話す判断のルールとゲート・散歩の記録（`kit-companion`）と、アプリの中のチャンネル（取り込み・素材・きっかけ、`kit-channel`）もキットです。この 2 つは素の JVM です。キットもコアと一緒に GitHub Packages に公開していて、散策ガイドと CycleGuide が同じキットを使います。
+Android の部品（見た目・音声・地図・AI の呼び出し・その場の素材・季節の歌など）は、同じく yorisoi-platform の **キット**（`kit-ui`・`kit-voice`・`kit-llm`・`kit-geo`・`kit-mood`・`kit-local-materials`・`kit-songs`）にあります。話す判断のルールとゲート・散歩の記録（`kit-companion`）、アプリの中のチャンネル（取り込み・素材・きっかけ、`kit-channel`）、暦（`kit-calendar`）、準備役を動かす部品（`kit-web`・`kit-agent`・`kit-agent-tools`、[4-6](../04-outside/06-agent.md)）もキットで、こちらは素の JVM です。準備役の部品が素の JVM なのは、管理システムの機械審査が、アプリと同じコードで準備役を動かすためです。キットもコアと一緒に GitHub Packages に公開していて、散策ガイドと CycleGuide が同じキットを使います。
 
 ## Android に依存しないための 3 つの工夫
 
@@ -347,4 +347,4 @@ unzip -l "$J" | grep -c "org/json"
 
 ---
 
-前: 第 4 部 [4-5 端末にデータを置く](../04-outside/05-storage.md) ／ 次: [5-2 チャンネル・パッケージの形式](02-package-format.md)
+前: 第 4 部 [4-6 準備役: AI に道具を使わせる](../04-outside/06-agent.md) ／ 次: [5-2 チャンネル・パッケージの形式](02-package-format.md)

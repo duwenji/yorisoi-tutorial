@@ -30,7 +30,8 @@ yorisoi-platform/
 ├── settings.gradle.kts・build.gradle.kts・gradle.properties・gradle/ など（同じ形）
 ├── core-format/build.gradle.kts :core-format（コア、JVM ライブラリ）
 ├── core-prompt/build.gradle.kts :core-prompt（コア、JVM ライブラリ）
-└── kit-voice/… など             :kit-*（キット。kit-companion 以外は Android ライブラリ）
+├── core-text/・core-web/・core-agent/ :core-*（コア、JVM ライブラリ）
+└── kit-voice/… など             :kit-*（キット。Android ライブラリと JVM ライブラリがある）
 ```
 
 ファイル名が `.kts` で終わるのは、設定を **Kotlin で書いている**（Kotlin DSL）からです。1-1 の文法がそのまま使えます。
@@ -65,6 +66,11 @@ dependencyResolutionManagement {
         mavenLocal {
             content { includeGroup("io.github.duwenji.yorisoi") }
         }
+        // kit-calendar's astronomy (Astronomy Engine) is only on JitPack; nothing else is taken from there …
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter { includeGroup("io.github.cosinekitty") }
+        }
     }
 }
 rootProject.name = "SanpoGuide"
@@ -78,6 +84,7 @@ providers.gradleProperty("yorisoi.platformDir").orNull?.let { includeBuild(it) }
 - `repositories`: ライブラリを取ってくる場所。`google()` は Google の Maven リポジトリ（AndroidX など）、`mavenCentral()` は Java・Kotlin のライブラリの集積所です
 - `maven { url = … }`: yorisoi-platform が公開した部品を取ってくる場所（GitHub Packages）。読むにはトークンが要ります（[0-3](../00-overview/03-setup.md)）。`content { includeGroup(…) }` で、ここから取るのは `io.github.duwenji.yorisoi` の部品だけ、と絞っています
 - `mavenLocal()`: 手元の Maven（`~/.m2`）。yorisoi-platform で `publishToMavenLocal` したものを使えます
+- `exclusiveContent { … }`: 暦の計算に使う Astronomy Engine（`io.github.cosinekitty`）は Maven Central になく、JitPack（GitHub のリポジトリをその場で組み立てて配るサービス）にしかありません。`exclusiveContent` は「この group は **この場所からだけ** 取る、この場所からは **この group だけ** 取る」という書き方です。だれでも公開できる場所を足すと、ほかのライブラリと同じ名前の偽物が混ざるおそれがあるので、両方向に絞っています
 - `includeBuild(…)`: 下の「別のリポジトリの部品を、ソースのまま使う」で説明します
 - `FAIL_ON_PROJECT_REPOS`: 取ってくる場所をここ 1 か所で決め、モジュールごとに勝手に足すのを禁止しています。どこからライブラリが来るかを把握しやすくするためです
 
@@ -85,8 +92,9 @@ providers.gradleProperty("yorisoi.platformDir").orNull?.let { includeBuild(it) }
 |---|---|---|---|
 | アプリ | `:app` | yorisoi-sanpoguide | 画面・散策のサービス・設定など、SanpoGuide そのもの |
 | プロンプト・パック | `:prompts` | yorisoi-sanpoguide | SanpoGuide のプロンプトの文面と組み込みのチャンネル（素の JVM） |
-| コア | `:core-format`・`:core-prompt` | yorisoi-platform | チャンネルの形式と確認、テンプレートの仕組み（素の JVM。アプリをまたいで使う） |
-| キット | `:kit-voice`・`kit-llm`・`kit-geo`・`kit-mood`・`kit-companion`・`kit-channel` | yorisoi-platform | 音声・AI の呼び出し・地図と天気・雰囲気（Android のライブラリ）、話す判断のルールとゲートと散歩の記録（`kit-companion`）、アプリの中のチャンネル（`kit-channel`）。この 2 つは素の JVM |
+| コア | `:core-format`・`:core-prompt`・`:core-text`・`:core-web`・`:core-agent` | yorisoi-platform | チャンネルの形式と確認、テンプレートの仕組み、文章の機械の確認、話の準備で読むウェブの決まり、準備役の決まり（素の JVM。アプリをまたいで使う） |
+| キット（Android） | `:kit-ui`・`kit-voice`・`kit-llm`・`kit-geo`・`kit-mood`・`kit-local-materials`・`kit-songs` | yorisoi-platform | 共通の見た目・音声・AI の呼び出し・地図と天気・雰囲気・その場の素材（スタジオ・一言）・季節の歌 |
+| キット（素の JVM） | `:kit-companion`・`kit-channel`・`kit-calendar`・`kit-web`・`kit-agent`・`kit-agent-tools` | yorisoi-platform | 話す判断のルールとゲートと散歩の記録、アプリの中のチャンネル、暦、準備役が読むウェブ、準備役を動かす仕組み、準備役の道具（[4-6](../04-outside/06-agent.md)） |
 
 ## build.gradle.kts（全体）: プラグインの版
 
@@ -174,7 +182,8 @@ dependencies {
     implementation(libs.anthropic.java)
     implementation(project(":prompts"))
     implementation(libs.yorisoi.kit.voice)
-    // … kit-llm・kit-geo・kit-mood・kit-companion
+    // … kit-llm・kit-geo・kit-mood・kit-ui・kit-companion・kit-channel
+    // … kit-local-materials・kit-songs・kit-calendar・kit-web・kit-agent・kit-agent-tools
     implementation(libs.tink.android)
     // …
 
@@ -373,16 +382,16 @@ cd ../yorisoi-platform && ./gradlew projects && cd ../yorisoi-sanpoguide
 …
 +--- com.anthropic:anthropic-java:2.34.0
 +--- project :prompts
-+--- io.github.duwenji.yorisoi:kit-voice:2.15.0
++--- io.github.duwenji.yorisoi:kit-voice:2.55.0
 …
-+--- io.github.duwenji.yorisoi:kit-channel:2.15.0
++--- io.github.duwenji.yorisoi:kit-agent-tools:2.55.0
 +--- com.google.crypto.tink:tink-android:1.23.0
 \--- com.google.android.gms:play-services-code-scanner:16.1.0
 ```
 
 `ui -> 1.8.2` が、BOM が決めた版です。`grep` を外すと、それぞれのライブラリが連れてくるライブラリまで木の形で全部見えます（とても長いです）。
 
-同じコマンドに `-Pyorisoi.platformDir=../yorisoi-platform` を付けると、yorisoi の部品が `io.github.duwenji.yorisoi:kit-voice:2.15.0 -> project :yorisoi-platform:kit-voice` のように、ソースに置き換わったことが分かります（[5-3](../05-station-format/03-publish.md) の composite build）。GitHub Packages を読むトークンがまだないときも、こうすれば手元でビルドできます。
+同じコマンドに `-Pyorisoi.platformDir=../yorisoi-platform` を付けると、yorisoi の部品が `io.github.duwenji.yorisoi:kit-voice:2.55.0 -> project :yorisoi-platform:kit-voice` のように、ソースに置き換わったことが分かります（[5-3](../05-station-format/03-publish.md) の composite build）。GitHub Packages を読むトークンがまだないときも、こうすれば手元でビルドできます。
 
 ### 3. 自分で作ったタスクを動かす
 

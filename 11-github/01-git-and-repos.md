@@ -41,23 +41,26 @@ origin	https://github.com/duwenji/yorisoi-platform.git (push)
 
 ## 5 つのリポジトリ
 
-[0-4](../00-overview/04-reading-the-repos.md) で中身を歩いた 4 つのリポジトリに、このチュートリアルを加えた 5 つが GitHub にあります。すべて **公開のリポジトリ**（public）です。
+[0-4](../00-overview/04-reading-the-repos.md) で中身を歩いた 4 つのリポジトリに、このチュートリアルを加えた 5 つが GitHub にあります。**公開のリポジトリ**（public）は yorisoi-platform だけで、ほかの 4 つは **非公開**（private）です。
 
-| リポジトリ | 中身 | CI | 公開（Packages） | Pages |
+| リポジトリ | 見える範囲 | 中身 | CI | 公開（Packages） |
 |---|---|---|---|---|
-| [yorisoi-platform](https://github.com/duwenji/yorisoi-platform) | 共通の方針・契約、コアとキット | ✅ | ✅ タグ `v*` | |
-| [yorisoi-sanpoguide](https://github.com/duwenji/yorisoi-sanpoguide) | 散策ガイドのアプリ、プロンプト・パック | ✅ | ✅ タグ `prompts-v*` | ✅ |
-| [yorisoi-cycleguide](https://github.com/duwenji/yorisoi-cycleguide) | CycleGuide のアプリ、プロンプト・パック | ✅ | ✅ タグ `prompts-v*` | ✅ |
-| [yorisoi-console](https://github.com/duwenji/yorisoi-console) | チャンネル管理システム、運営の AI の中継 | ✅ | | |
-| [yorisoi-tutorial](https://github.com/duwenji/yorisoi-tutorial) | このチュートリアル | | | |
+| [yorisoi-platform](https://github.com/duwenji/yorisoi-platform) | 公開 | 共通の方針・契約、コアとキット | ✅ | ✅ タグ `v*` |
+| [yorisoi-sanpoguide](https://github.com/duwenji/yorisoi-sanpoguide) | 非公開 | 散策ガイドのアプリ、プロンプト・パック | ✅ | ✅ タグ `prompts-v*` |
+| [yorisoi-cycleguide](https://github.com/duwenji/yorisoi-cycleguide) | 非公開 | CycleGuide のアプリ、プロンプト・パック | ✅ | ✅ タグ `prompts-v*` |
+| [yorisoi-console](https://github.com/duwenji/yorisoi-console) | 非公開 | チャンネル管理システム、運営の AI の中継 | ✅ | |
+| [yorisoi-tutorial](https://github.com/duwenji/yorisoi-tutorial) | 非公開 | このチュートリアル | | |
 
-公開のリポジトリにしていることで、次のことが成り立っています。
+見える範囲で、次のことが変わります。
 
-- **ほかのリポジトリの CI が、Packages を `GITHUB_TOKEN` で読める**: アプリと管理システムの CI は、自分のリポジトリのトークンで yorisoi-platform のコアを取ってくる（[11-4](04-tokens.md)）
-- **GitHub Actions の標準のランナーが無料**: 非公開のリポジトリには、月ごとの無料の時間の上限がある
-- **GitHub Pages を無料で使える**: プライバシーポリシーをそこに置いている（[11-6](06-pages-releases.md)）
+| | 公開（platform） | 非公開（ほかの 4 つ） |
+|---|---|---|
+| だれが読めるか | だれでも | 持ち主と、招いた人だけ |
+| ほかのリポジトリの CI から Packages を読む | `GITHUB_TOKEN` で読める | 読めない。読む側が `read:packages` のトークンをシークレットに預ける（console がそうしている。[11-4](04-tokens.md)） |
+| GitHub Actions の標準のランナー | 無料 | 無料のプランでは、月ごとの無料の時間に上限がある |
+| GitHub Pages | 無料のプランで使える | 無料のプランでは使えない（[11-6](06-pages-releases.md)） |
 
-裏返すと、**リポジトリに入れたものは、だれでも読める** ということです。次の `.gitignore` が大事になります。
+共通の部品（コアとキット）と、エコシステムの方針・契約を公開にしているのは、ほかの人がチャンネルや付き添いアプリを作るときの土台だからです。公開のリポジトリに入れたものは **だれでも読める**、非公開でも **招いた人と GitHub の上にある** ので、どちらでも次の `.gitignore` が大事になります。
 
 ## .gitignore: 秘密を入れない
 
@@ -257,6 +260,7 @@ git status
 ## つまずきやすいところ
 
 - **公開のリポジトリは、だれでも読める**: 秘密は `.gitignore` で入れない。入れてしまったら、消す前に作り直す
+- **非公開にすると、無料のプランでは Pages が止まる**: Pages に置いたページ（プライバシーポリシーなど）が 404 になる。ほかのリポジトリの CI からも Packages を読めなくなる。見える範囲を変える前に、Pages と Packages を使っているところを洗い出す
 - **`core.autocrlf` だけに頼らない**: パソコンごとの設定は人によって違う。改行が意味を持つファイルは `.gitattributes` で決める
 - **`.gitattributes` を変えても、取り出し済みのファイルは変わらない**: 取り出し直して初めて反映される
 - **実行の権限も変更の 1 つ**: `mode change 100644 => 100755` は、中身が同じでも差分になる

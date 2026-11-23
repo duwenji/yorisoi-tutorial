@@ -60,7 +60,8 @@ gpr.key=<read:packages の classic のトークン>
 
 - 4 つのリポジトリとも、既定は読み取りだけ。ワークフローごとに `contents: read` と、要るときだけ `packages: read`／`packages: write`
 - アプリと管理システムの CI は、自分の `GITHUB_TOKEN` で、公開のリポジトリ yorisoi-platform のパッケージを読む
-- シークレットは 1 つも使っていない。署名の鍵・Play の鍵・AWS の権限は CI の外
+- 非公開のアプリのリポジトリのプロンプト・パックは、console の CI が、シークレット `PACKAGES_TOKEN`（`read:packages` だけの classic のトークン）で読む
+- シークレットはこの 1 つだけ。署名の鍵・Play の鍵・AWS の権限は CI の外
 
 [11-4](../11-github/04-tokens.md) で詳しく見ます。
 

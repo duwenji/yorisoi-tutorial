@@ -37,7 +37,7 @@ flowchart LR
 | 守るもの | どう守るか | 決定 |
 |---|---|---|
 | だれが使えるか | Play から入れた本物のアプリだけ | R-7 |
-| どれだけ使えるか | 1 台 1 日 30 回（運営が 5〜100 で変えられる）、1 か月の予算 | R-2・R-10・R-14 |
+| どれだけ使えるか | 1 台 1 日 100 回（運営が 5〜100 で変えられる。準備役と手がかり作りはその 2 割まで）、1 か月の予算 | R-2・R-10・R-14 |
 | 何を残すか | プロンプトと返事は保存しない。数だけを残す | R-13 |
 
 ## 管理システムとは別のスタックにする
@@ -193,12 +193,12 @@ AWS には予算を見張る **AWS Budgets** もありますが、請求の反�
 
 ## 設定を配備し直さずに変える: Parameter Store
 
-1 日の上限・月の予算・使うモデルは、コードではなく **Parameter Store**（AWS Systems Manager）に置いています（R-14）。
+1 日の上限・月の予算・使うモデル（話し手・準備役・手がかり作りの 3 つ）は、コードではなく **Parameter Store**（AWS Systems Manager）に置いています（R-14）。
 
 ```ts
 settings: async () => {
   if (settings && settings.until > Date.now()) return settings.value;
-  const out = await ssm.send(new GetParametersCommand({ Names: [limitParam, budgetParam, modelParam] }));
+  const out = await ssm.send(new GetParametersCommand({ Names: [limitParam, budgetParam, modelParam, agentModelParam, hintsModelParam] }));
   // …
   const read = readSettings(/* 読んだ値 */, defaults, emitMetric);
   settings = { value: read, until: Date.now() + SETTINGS_SECONDS * 1000 };
@@ -210,7 +210,7 @@ settings: async () => {
 - 中継は読んだ値を 5 分覚えておきます（`SETTINGS_SECONDS`）。呼び出しのたびに読むと遅く、費用もかかるからです。だから、書き換えてから効くまでに最大 5 分かかります
 - 値がおかしい（上限が 5〜100 の整数でない、一覧にないモデル）ときは、止まらずに既定の値で動き、`InvalidSetting` の数を出して警報で知らせます（`readSettings`）。設定の打ち間違いで、散策者の AI が全部止まるのは避けたいからです
 
-CDK は、この 3 つのパラメータを最初の値で作ります。CloudFormation は、CDK のコードの値が変わったときにしかパラメータを書き換えないので、運営が手で変えた値は、ほかの理由で配備し直しても戻りません（[relay-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/relay-stack.ts) のコメント）。
+CDK は、これらのパラメータを最初の値で作ります。CloudFormation は、CDK のコードの値が変わったときにしかパラメータを書き換えないので、運営が手で変えた値は、ほかの理由で配備し直しても戻りません（[relay-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/relay-stack.ts) のコメント）。
 
 ## Bedrock を呼ぶ
 
@@ -231,6 +231,33 @@ const out = await bedrock.send(
 - **キーを持ちません**。Lambda の IAM ロールに「一覧のモデルだけを呼んでよい」という許可を付けています。漏れて困るキーが、そもそもありません（[8-1](01-aws-basics.md) の最小の権限）
 - 呼ぶのは、日本の中で処理されるモデル（東京で動くモデルか、東京・大阪で処理する `jp.` の推論プロファイル）だけです
 - 出力の上限（`MAX_OUTPUT_TOKENS`）と入力の長さの上限を中継が決めます。散策の語りより長い使い方をしても得にならないようにするためです（R-9）
+
+### 用途ごとのモデルと、道具つきの呼び出し
+
+アプリは、呼び出しごとに **用途**（`purpose`）を送ります。解説・雑談（`guide`・`chat`）のほかに、準備役（`agent`）と手がかり作り（`hints`）があります（[4-6](../04-outside/06-agent.md)、platform AGENT A-16・A-45）。中継は用途ごとにモデルを選びます。
+
+| 用途 | 既定のモデル | 道具 | 出力の上限 |
+|---|---|---|---|
+| `guide`・`chat`（話し手） | DeepSeek V3.2 | なし | 1,024 トークン |
+| `agent`（準備役） | Qwen3 235B A22B 2507 | あり | 2,048 トークン |
+| `hints`（手がかり作り） | Kimi K2.5 | なし | 1,024 トークン |
+
+用途ごとにモデルを分けたのは、得意なことが違ったからです。試しでは、準備役は Qwen3 が速く安く、話し手は DeepSeek V3.2 が最も事実に忠実でした。速いモデルに話させると、「気象庁によると」のように出どころを作りました。
+
+準備役の呼び出しには、Converse の `toolConfig` で道具を渡します（[api/src/relay/aws.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/aws.ts) の `agentRequest`）。
+
+```ts
+export function agentRequest(model: ModelChoice, call: AgentCall, maxTokens: number) {
+  const tools: Tool[] = call.tools.map((d) => ({ toolSpec: { name: d.name, description: d.description, inputSchema: { json: d.inputSchema as never } } }));
+  let toolChoice: ToolChoice | undefined;
+  if (call.mustUse) {
+    toolChoice = call.tools.length === 1 && model.profile.includes('anthropic') ? { tool: { name: call.tools[0]!.name } } : { any: {} };
+  }
+  // … 往復の会話を Converse の messages（toolUse・toolResult）に直す
+}
+```
+
+`call.tools` の定義は、アプリから受け取ったものではありません。中継が platform の `agent-tools.v1.json` の写し（`@yorisoi-console/protocol/agent-tools`）を持ち、アプリからは版と道具の名前だけを受けて、写しから引きます。知らない版や、版にない道具の名前は拒みます。アプリの側で定義を書き換えて、運営の AI を別のことに使わせないためです。写しが元と同じかは、console のテストで比べています。
 
 モデルの答えの終わり方（`stopReason`）は、「最後まで書いた」「断った（`content_filtered` など）」「長さの上限で切れた（`max_tokens`）」の 3 つにまとめ、アプリには `model_refused`・`incomplete_output` として返します。
 

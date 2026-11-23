@@ -312,6 +312,35 @@ Rule("sunset", safety = true) { s ->
 
 答えを目印で分けるのは `KeptLines` です。目印どおりでない答えは、全体を 1 つとして扱います。こうすると AI を呼ぶ回数が減り、話す前に AI の答えを待つこともなくなります。
 
+### 雑談の話題: ChatTopic
+
+雑談が毎回天気の話にならないよう、話題はアプリが順番に選びます（[ChatTopic.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/companion/ChatTopic.kt)、platform REQ-NEARBY-TALK F-15）。
+
+| 話題 | 作り方 |
+|---|---|
+| 季節と天気・時間帯・歩いてきた道と距離・周りの見どころ・体のこと・このチャンネルらしい話題 | まとめて 3 つ作って取り置く（`KEPT`） |
+| 調べた話 | 準備役が作った話の筋を 1 段ずつ（[4-6](../04-outside/06-agent.md)）。使える筋があれば、暦の番より先に出す |
+| 暦 | その日の暦の事実を 1 つ選んで、その場で頼む |
+| 近くの催し | 運営のタイルから取った、今日近くで開かれる催し（[8-10](../08-aws/10-spot-tiles.md)） |
+| 季節の歌 | 前置きを一言話してから、運営が配る季節の歌を流す |
+
+`enum` の並びが、そのまま順番になっています。直近 2 つと同じ話題は選ばず（`NOT_AGAIN`）、体のことは歩き始めて 30 分たってから（`BODY_AFTER_MS`）にします。
+
+### 暦は計算する: kit-calendar
+
+「今日は小雪（しょうせつ）」「明日は十三夜」のような暦の事実は、AI に聞かずに **アプリが計算します**（platform REQ-KOYOMI）。AI に聞くと、節気の日付や旧暦を 1 日ずらして答えることがあるからです。
+
+platform の [kit-calendar](https://github.com/duwenji/yorisoi-platform/blob/main/kit-calendar/README.md) の `Koyomi` が、日付からその日の事実の一覧を返します。
+
+```kotlin
+val koyomi = Koyomi()
+val facts = koyomi.on(LocalDate.now(ZoneOffset.ofHours(9)))
+```
+
+二十四節気と月の満ち欠けは、太陽と月の位置から天文計算（Astronomy Engine）で求め、旧暦・六曜・雑節（土用・入梅など）はそこから導きます。祝日・五節句・記念日・地域の行事は表から引きます。テストでは、国立天文台の暦要項と 2016〜2027 年の日付を照らしています。
+
+散策ガイドの `CalendarChoice` が、チャンネルの好み（`calendar.prefer`・`calendar.skip`、[5-2](../05-station-format/02-package-format.md)）に合わせて 1 つを選び、雑談のプロンプトに **事実として** 渡します。AI がするのは話し方だけで、日付は作りません。暦の事実がない日は、暦の雑談を頼みません。
+
 
 ### 話しかけの頻度: TalkLevel
 

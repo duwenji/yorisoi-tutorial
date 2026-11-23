@@ -13,15 +13,9 @@
 
 ## Pages で何を出しているか
 
-yorisoi-sanpoguide と yorisoi-cycleguide は、**`main` の `/docs` フォルダ** を GitHub Pages で出しています。
+yorisoi-sanpoguide と yorisoi-cycleguide は、**`main` の `/docs` フォルダ** を GitHub Pages で出す作りです（設定は「Deploy from a branch」・`main`・`/docs`、組み立ては `legacy`）。
 
-```sh
-gh api repos/duwenji/yorisoi-sanpoguide/pages --jq '{url:.html_url,source,build_type,https_enforced}'
-```
-
-```text
-{"build_type":"legacy","https_enforced":true,"source":{"branch":"main","path":"/docs"},"url":"https://duwenji.github.io/yorisoi-sanpoguide/"}
-```
+> 🚧 2 つのアプリのリポジトリを非公開にしたので、無料のプランでは Pages が止まり、下の URL は今 404 を返します（`gh api repos/duwenji/yorisoi-sanpoguide/pages` も 404）。Play に登録したプライバシーポリシーが開けないので、公開の場所（公開のリポジトリ yorisoi-platform の Pages など）へ移し、Play の登録を直します。移すときの手順は、下の「URL を変えるとき」と同じです。この章の `curl` の結果は、Pages が動いていたときのものです。
 
 | アプリ | 出しているページ | 使い道 |
 |---|---|---|
