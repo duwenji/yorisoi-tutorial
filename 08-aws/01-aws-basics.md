@@ -81,6 +81,7 @@
 - 内側の枠が「管理の面」（ログインが要る）。運営・提供者のブラウザは ConsoleDistribution から入り、HttpApi（UserPool で JWT を確かめる）を通って ConsoleApi を呼ぶ。申請のパッケージだけは IntakeBucket に直接上げる
 - 内側の枠の外が「公開の面」。DailyPublish と ConsoleApi が PublishFunction を呼び、PublishFunction は Table を読み、SigningKey（KMS）で署名し、PublicBucket に置く。アプリは PublicDistribution から読む
 - Table と RecordsBucket には、多くの Lambda から矢印が集まる。どの Lambda がどのデータを使うかが、一目でわかる
+- ConsoleApi は、下書きの機械審査（DraftReview）と準備役の見本（AgentSamples）を待たずに頼む。AgentSamples と ConsoleApi は、外のスポットのタイルの置き場（台帳・除外リスト）を使う
 
 **AI の中継（YorisoiAiRelay）**
 
@@ -88,7 +89,7 @@
 
 全部の図: [relay-all.png](images/relay-all.png)
 
-- アプリが Api を呼び、Relay が Table・3 つの設定（Parameter Store。運営が配備し直さずに変えられる）を使い、外の Bedrock と Play Integrity を呼ぶ
+- アプリが Api を呼び、Relay が Table・5 つの設定（Parameter Store。1 日の上限・月の予算と、話し手・準備役・手がかり作りのモデル。運営が配備し直さずに変えられる）を使い、外の Bedrock と Play Integrity を呼ぶ
 
 **スポットのタイル（YorisoiSpotTiles）**
 
@@ -98,6 +99,7 @@
 
 - Weekly が Batch（Fargate）を Cluster の上・Vpc の中で動かす。Batch は外の Geofabrik から抽出を取り、Tiles に置き、Cdn のキャッシュを消す。アプリは Cdn から読む
 - BatchFailed は Cluster を見張り、バッチの失敗を Alarms に渡し、運営にメールが届く。Batch は毎回、地域の催しのまとめも Alarms に送る
+- Hourly が SeasonObs（Lambda）を毎時動かし、外の気象庁から季節の観測を取って Tiles に置く。Yearly が Ledger（Fargate）を毎年動かし、台帳の候補を作る（[8-10](10-spot-tiles.md)）
 
 **その場の素材（YorisoiLocalMaterials）**
 
@@ -119,22 +121,22 @@
 |---|---|---|---|---|---|---|
 | **CloudFormation**・**CDK** | 部品の一式をまとめて作る・コードで定義する | ✓ | ✓ | ✓ | ✓ | [8-2](02-cdk.md) |
 | **IAM** | 権限 | ✓ | ✓ | ✓ | ✓（中継の表はキーで絞る） | この章・[8-12](12-studio.md) |
-| **Lambda** | 要求が来たときだけ関数を動かす | 管理 API・公開・メール・機械審査・登録の後処理 | 中継 | — | API・スタジオの確認 | [8-3](03-lambda-apigw.md)・[8-8](08-kotlin-lambda.md)・[8-9](09-ai-relay.md)・[8-12](12-studio.md) |
-| **ECS**（Fargate） | コンテナを、終わるまで動かす | — | — | 毎週のバッチ | — | [8-10](10-spot-tiles.md) |
+| **Lambda** | 要求が来たときだけ関数を動かす | 管理 API・公開・メール・機械審査・下書きの審査・準備役の見本・登録の後処理 | 中継 | 季節の観測 | API・スタジオの確認 | [8-3](03-lambda-apigw.md)・[8-8](08-kotlin-lambda.md)・[8-9](09-ai-relay.md)・[8-12](12-studio.md) |
+| **ECS**（Fargate） | コンテナを、終わるまで動かす | — | — | 毎週のバッチ、毎年の台帳の候補 | — | [8-10](10-spot-tiles.md) |
 | **VPC** | 部品をつなぐ自分専用の網 | — | — | バッチの網 | — | [8-10](10-spot-tiles.md) |
 | **API Gateway** | HTTP の入口 | HTTP API（ログインの確認） | REST API | — | REST API | [8-3](03-lambda-apigw.md)・[8-9](09-ai-relay.md)・[8-12](12-studio.md) |
 | **Cognito** | ログインの仕組み | 運営・提供者のログイン、MFA | — | — | — | [8-4](04-cognito.md) |
 | **DynamoDB** | キーと値のデータベース | すべての記録（1 テーブル） | 回数・使い捨ての値・トークン | — | 一言・スタジオ・数・ブロック | [8-5](05-dynamodb.md)・[8-9](09-ai-relay.md)・[8-12](12-studio.md) |
-| **S3** | ファイルの置き場 | 受付・公開・記録・画面 | — | タイル | 音声の受け取り・配信 | [8-6](06-s3-cloudfront.md)・[8-10](10-spot-tiles.md)・[8-12](12-studio.md) |
+| **S3** | ファイルの置き場 | 受付・公開・記録・画面 | — | タイル・季節の観測・台帳・除外リスト | 音声の受け取り・配信 | [8-6](06-s3-cloudfront.md)・[8-10](10-spot-tiles.md)・[8-12](12-studio.md) |
 | **CloudFront** | CDN（世界中から速く配る） | 公開ファイル、画面と API の入口 | — | タイルの配信 | 音声の配信 | [8-6](06-s3-cloudfront.md)・[8-10](10-spot-tiles.md)・[8-12](12-studio.md) |
 | **SQS** | 待ち行列 | 提供者への知らせ | — | — | — | [8-7](07-sqs-ses-kms.md) |
 | **SES** | メールの送信 | 提供者への知らせ | — | — | — | [8-7](07-sqs-ses-kms.md) |
 | **KMS** | 鍵の管理 | 承認済みチャンネル・リストへの署名 | — | — | — | [8-7](07-sqs-ses-kms.md)・[6-4](../06-trust/04-two-tier-keys.md) |
 | **Transcribe** | 音声を文字に起こす | — | — | — | スタジオの音声 | [8-12](12-studio.md) |
-| **Bedrock** | 生成 AI のモデルを呼ぶ | — | 語りを作る | — | スタジオ・一言の確認 | [8-9](09-ai-relay.md)・[8-12](12-studio.md) |
-| **Parameter Store** | 設定の置き場 | — | 1 日の上限・月の予算・モデル | — | 利用規約の版・止める、表の名前 | [8-9](09-ai-relay.md)・[8-12](12-studio.md) |
+| **Bedrock** | 生成 AI のモデルを呼ぶ | 準備役の見本 | 語り・準備役・手がかり作り | 台帳の候補の順位 | スタジオ・一言の確認 | [8-9](09-ai-relay.md)・[8-12](12-studio.md) |
+| **Parameter Store** | 設定の置き場 | 準備役の見本を作る場所 | 1 日の上限・月の予算・用途ごとのモデル、表の名前 | 置き場の名前・配信の ID | 利用規約の版・止める、表の名前 | [8-9](09-ai-relay.md)・[8-12](12-studio.md) |
 | **Secrets Manager** | 秘密の置き場 | 本番だけ、一覧のカーソルの鍵 | 本番だけ、端末の ID のハッシュの鍵と Play Integrity の鍵 | — | — | [8-3](03-lambda-apigw.md)・[8-9](09-ai-relay.md) |
-| **EventBridge** | 決まった時刻・出来事で何かを動かす | 毎日 03:00 の公開 | — | 毎週のバッチ、失敗を拾う | 文字起こしの終わりを拾う | [8-3](03-lambda-apigw.md)・[8-10](10-spot-tiles.md)・[8-12](12-studio.md) |
+| **EventBridge** | 決まった時刻・出来事で何かを動かす | 毎日 03:00 の公開 | — | 毎週のバッチ・毎時の季節の観測・毎年の台帳の候補、失敗を拾う | 文字起こしの終わりを拾う | [8-3](03-lambda-apigw.md)・[8-10](10-spot-tiles.md)・[8-12](12-studio.md) |
 | **CloudWatch**・**SNS** | ログ・警報・知らせ | ✓ | ✓ | ✓ | ✓ | [8-11](11-watch-and-cost.md) |
 | **WAF** | 攻撃の遮断 | 本番だけ、ログインの回数の制限 | 本番だけ、送信元ごとの制限 | — | 本番だけ、送信元ごとの制限 | [8-4](04-cognito.md)・[8-9](09-ai-relay.md)・[8-12](12-studio.md) |
 | **Budgets** | 費用の見張り | 開発用で月 5 USD | — | — | — | この章・[8-11](11-watch-and-cost.md) |
