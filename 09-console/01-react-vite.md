@@ -179,8 +179,8 @@ flowchart TB
     BR --> G["それ以外 → Gate<br/>ログインしていなければ Cognito へ<br/>GET /api/me でだれかを知る"]
     G --> SC["SessionContext<br/>config・auth・api・me"]
     SC --> S["Shell<br/>役割で、メニューと道を選ぶ"]
-    S --> OP["運営: 概要・審査・公開・署名鍵…"]
-    S --> PB["チャンネル提供者: 概要・チャンネル・鍵・設定"]
+    S --> OP["運営: 概要・審査・公開・署名鍵・スタジオ・台帳・除外リスト…"]
+    S --> PB["チャンネル提供者: 概要・チャンネル・編集・素材集・スタジオ・鍵・設定"]
     S --> NO["どちらでもない: 使えません"]
 ```
 
@@ -233,6 +233,16 @@ const publisher = session.me.roles.includes('publisher');
 ```
 
 チャンネル提供者の画面には、素材集の画面（`/collections`、[pages/publisher/collections.tsx](https://github.com/duwenji/yorisoi-console/blob/main/web/src/pages/publisher/collections.tsx)）もあります。素材提供者は別のアカウントではなく、同じアカウントの役割（`roles` の `producer`）なので、同じ画面の中で「素材提供者として始める」を押して使い始めます（[8-4](../08-aws/04-cognito.md)）。運営の側にも、素材集の審査の画面（`/review/collections/…`、[pages/collection-review.tsx](https://github.com/duwenji/yorisoi-console/blob/main/web/src/pages/collection-review.tsx)）が加わっています。
+
+ほかに、次の画面があります。
+
+| 道 | だれの | 何をする | 設計 |
+|---|---|---|---|
+| `/channels/:channelId/edit`・`/collections/:collectionId/edit` | チャンネル提供者 | チャンネルと素材集を、JSON を書かずに画面で作る。下書きを保存し、下書きのまま機械審査を流せる | console DES-014 |
+| `/studio` | 両方 | スタジオの申し込み・掲載（提供者）、承認・申し出（運営） | console DES-013、[8-12](../08-aws/12-studio.md) |
+| `/ledger`・`/web-exclusion` | 運営 | 準備役が読む出どころの台帳を 1 行ずつ決める、除外リストを持つ | console DES-015、[4-6](../04-outside/06-agent.md) |
+
+審査の画面（`/review/…`）には、機械審査が作った解説・雑談の見本と並んで、準備役が作った筋の見本も出ます（console DES-016）。チャンネルの `agent` の方針で、どんな調べ物をして、どんな筋になるかを、公開の前に人が見られます。
 
 役割は、トークンの中身ではなく **API（`GET /api/me`）が答えたもの** を使います。そして、画面で運営のメニューを隠すのは **使いやすさのため** で、守りではありません。ブラウザのコードは書き換えられるからです。守りは API が、呼ばれるたびにグループを確かめることで行っています（[8-3](../08-aws/03-lambda-apigw.md)、[8-4](../08-aws/04-cognito.md)）。
 

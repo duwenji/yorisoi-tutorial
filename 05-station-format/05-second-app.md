@@ -61,6 +61,11 @@ spots = SpotRepository(
 | スポット・施設・天気・地図・検索のキャッシュ | `kit-geo` | 現在地の周りを探す | **前方** を探す。信号の位置も取る |
 | 話す判断のエンジン・開発者の記録 | `kit-companion` | 散歩のルールを渡す | 走行のルールを渡す |
 | 読み上げ | `kit-voice` | 同じもの | 同じもの |
+| 乗り物の見分け | `kit-companion` の `RidingDetector` | 電車・車の間は話を続け、歩いた距離に数えない | 電車・車の間は話を続け、走った距離に数えない |
+| その日の暦 | `kit-calendar` | 同じもの | 同じもの |
+| 季節の歌 | `kit-songs` | 同じもの | 同じもの |
+| その場の素材（スタジオ・一言） | `kit-local-materials` | 散策中に聞き、置く | 走行中に聞き、止まって置く |
+| 準備役（その場で調べて話す） | `kit-web`・`kit-agent`・`kit-agent-tools` | 散歩の始め・市区町村・チャンネルの切り替えで準備する | 走り始め・市区町村・チャンネルの切り替えで準備する |
 | 判断のルール・走り方・前方・話さない場面 | 各アプリ | `TalkDecider` | `RideDecider`・`Motion`・`Ahead`・`QuietZones`・`SpeechBudget` |
 | プロンプトの文面・組み込みのチャンネル | 各アプリの `:prompts` | 散歩の語り | 走行の語り |
 | 色・画面の上部のバー・アイコンの背景 | `kit-ui`・`kit-mood` | 雰囲気で色を変える（`MoodTheme`）。雰囲気がないときは `kit-ui` の緑 | `kit-ui` の緑（`YorisoiTheme`）。アイコンの枠も同じ緑で、見分けは絵 |

@@ -177,6 +177,35 @@ fun restMinutes(now: Long = System.currentTimeMillis()): Int =
 
 `restMinutes` は、今の時刻（`now`）を引数で受け取れるようになっています（既定値は今の時刻）。[2-3](../02-compose/03-manual-di.md) で見た「時刻も依存」の考え方です。
 
+### 乗り物に乗ったか: RidingDetector
+
+散策者がバスや電車に乗ると、スポットの前を数秒で通り過ぎます。そのまま「近くに来た」と判定すると、もう離れたスポットの解説が始まり、乗っていた距離も歩いた距離に数えてしまいます。そこで、速さから乗り物に乗ったことを見分けます（platform kit-companion の [RidingDetector.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-companion/src/main/kotlin/io/github/duwenji/yorisoi/kit/companion/RidingDetector.kt)）。
+
+```kotlin
+class RidingDetector(
+    private val enterKmh: Double,
+    private val exitKmh: Double = enterKmh / 2,
+    private val windowMs: Long = 60_000,
+    private val enterHoldMs: Long = 30_000,
+    private val exitHoldMs: Long = 120_000,
+    private val maxAccuracyM: Float = 50f,
+)
+```
+
+ここにも、上の休憩と同じ「揺れを持ち込まない」工夫が重なっています。
+
+| 工夫 | 何を防ぐか |
+|---|---|
+| 速さは、直前の 2 点ではなく **1 分前の位置から** の距離で測る（`windowMs`） | GPS が 1 回跳ねただけで、時速 100 km と出る |
+| 精度が 50 m より悪い位置は使わない（`maxAccuracyM`） | ビルの谷間の大きくずれた位置 |
+| 速い状態が 30 秒続いたら「乗った」（`enterHoldMs`） | 坂を駆け下りた数秒 |
+| 乗るときの速さの半分より遅い状態が 2 分続いたら「降りた」（`exitKmh`・`exitHoldMs`） | バス停・駅・信号で止まるたびに「降りた」になる |
+| 1 分前の位置がないとき（トンネルなど）は、今の状態のまま | 位置が来ないだけで「降りた」になる |
+
+乗るときと降りるときで境目の速さを変えるのは、**ヒステリシス**（行きと帰りで切り替わる値をずらす）という定番の書き方です。境目が 1 つだと、境目あたりの速さで走るバスで「乗った」「降りた」が何度も入れ替わります。
+
+境目の速さはアプリが渡します。歩く散策ガイドと、自転車の CycleGuide では「乗り物の速さ」が違うからです。乗っている間は、話を続けながら解説の AI に「乗り物で通りがかり」と伝え、その距離は歩いた・走った距離に数えません。
+
 ### 「近くに来た」の距離
 
 スポットに「60m 以内に来たら案内する」の 60m は、公園や境内のように広さのあるスポットでは、中心ではなく **境界** からの距離で測ります（[Poi.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/Poi.kt) の `distanceFrom`、[1-1](../01-kotlin-android/01-kotlin-syntax.md) で読みました）。大きな公園の中心から 60m では、敷地に入っても案内されないことがあるからです。

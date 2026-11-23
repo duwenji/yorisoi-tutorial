@@ -36,16 +36,16 @@ io.github.duwenji.yorisoi : core-format : 1.0.0
 └────── グループ ──────┘   └─ 名前 ──┘   └ 版 ┘
 ```
 
-公開しているのは、3 つのリポジトリで合わせて 10 です。
+公開しているのは、3 つのリポジトリで合わせて 20 です。
 
 | 座標 | 公開するリポジトリ | 版を決める値（`gradle.properties`） |
 |---|---|---|
-| `io.github.duwenji.yorisoi:core-format`・`core-prompt` | yorisoi-platform | `yorisoiVersion` |
-| `io.github.duwenji.yorisoi:kit-voice`・`kit-llm`・`kit-geo`・`kit-mood`・`kit-companion`・`kit-channel` | yorisoi-platform | `yorisoiVersion`（8 つすべて同じ版） |
+| `io.github.duwenji.yorisoi:core-format`・`core-prompt`・`core-text`・`core-web`・`core-agent` | yorisoi-platform | `yorisoiVersion` |
+| `io.github.duwenji.yorisoi:kit-ui`・`kit-voice`・`kit-llm`・`kit-geo`・`kit-mood`・`kit-companion`・`kit-channel`・`kit-local-materials`・`kit-songs`・`kit-calendar`・`kit-web`・`kit-agent`・`kit-agent-tools` | yorisoi-platform | `yorisoiVersion`（18 すべて同じ版） |
 | `io.github.duwenji.yorisoi.sanpoguide:prompts` | yorisoi-sanpoguide | `sanpoguidePromptsVersion` |
 | `io.github.duwenji.yorisoi.cycleguide:prompts` | yorisoi-cycleguide | `cycleguidePromptsVersion` |
 
-グループが分かれているのは、コアとキットがエコシステム（yorisoi）のもので、プロンプト・パックがそれぞれのアプリのものだからです。Android のライブラリのキットは AAR という形で、素の JVM のキット（`kit-companion`・`kit-channel`）は jar で公開します。キットは散策ガイドと CycleGuide の両方が、公開された版で使います（[1-2](../01-kotlin-android/02-gradle.md)）。
+グループが分かれているのは、コアとキットがエコシステム（yorisoi）のもので、プロンプト・パックがそれぞれのアプリのものだからです。Android のライブラリのキットは AAR という形で、素の JVM のキット（`kit-companion`・`kit-channel`・`kit-calendar`・`kit-web`・`kit-agent`・`kit-agent-tools`）は jar で公開します。キットは散策ガイドと CycleGuide の両方が、公開された版で使います（[1-2](../01-kotlin-android/02-gradle.md)）。
 
 yorisoi-platform では、グループと版を **全体の** [build.gradle.kts](https://github.com/duwenji/yorisoi-platform/blob/main/build.gradle.kts) でまとめて決めています。
 
@@ -97,7 +97,7 @@ yorisoi-platform の中では、コアとキットの版を 1 つにしていま
 
 ## maven-publish の設定
 
-yorisoi-platform は、8 つのモジュールの公開の設定を、全体の [build.gradle.kts](https://github.com/duwenji/yorisoi-platform/blob/main/build.gradle.kts) の `subprojects { … }` に 1 回だけ書いています（少し省略しています）。
+yorisoi-platform は、18 のモジュールの公開の設定を、全体の [build.gradle.kts](https://github.com/duwenji/yorisoi-platform/blob/main/build.gradle.kts) の `subprojects { … }` に 1 回だけ書いています（少し省略しています）。
 
 ```kotlin
 subprojects {
@@ -149,9 +149,9 @@ subprojects {
 
 | 部分 | 意味 |
 |---|---|
-| `subprojects { … }` | すべてのモジュールに同じ設定をする。モジュールごとに書くと、8 か所で少しずつずれていく |
+| `subprojects { … }` | すべてのモジュールに同じ設定をする。モジュールごとに書くと、18 か所で少しずつずれていく |
 | `maven-publish` | Maven リポジトリに公開するタスクを足す Gradle の標準のプラグイン |
-| `plugins.withId(…) { … }` | 「そのプラグインを使っているモジュールなら」という条件。素の JVM（コア・`kit-companion`・`kit-channel`）と Android のライブラリ（ほかのキット）で、公開するものの作り方が違うので分けている |
+| `plugins.withId(…) { … }` | 「そのプラグインを使っているモジュールなら」という条件。素の JVM（コアと、`kit-companion`・`kit-channel` など 6 つのキット）と Android のライブラリ（ほかのキット）で、公開するものの作り方が違うので分けている |
 | `withSourcesJar()` | ソースコードの jar も一緒に公開する。使う側の IDE で、ライブラリの中身を読める |
 | `from(components["java"])` | 素の JVM のモジュールは jar と依存の情報を公開する |
 | `singleVariant("release")`・`from(components["release"])` | Android のライブラリは、リリース版の AAR を公開する。`release` の部品は Android のプラグインが評価を終えてから作られるので、`afterEvaluate` の中で使う |
@@ -264,7 +264,7 @@ dependencyResolutionManagement {
 ```
 
 - **GitHub Packages は、公開のリポジトリでも読むのにトークンが要る**: CI では `GITHUB_TOKEN`、手元では `~/.gradle/gradle.properties` に書いた `gpr.user`・`gpr.key`（`read:packages` の権限のトークン）。`gh auth token` で出るトークンは、ふつう `read:packages` の権限を持たないので、そのままでは使えません
-- **非公開のリポジトリのパッケージは、許可したリポジトリしか読めない**: yorisoi-platform と yorisoi-sanpoguide は公開のリポジトリなので、ほかのリポジトリの CI の `GITHUB_TOKEN` でも読めます。非公開にすると、パッケージの設定の「Manage Actions access」で、読むリポジトリを 1 つずつ許可する必要があります（実際に、非公開のうちはアプリの CI が `Could not find io.github.duwenji.yorisoi:core-format:1.0.0` で失敗しました）
+- **非公開のリポジトリのパッケージは、ほかのリポジトリの `GITHUB_TOKEN` では読めない**: yorisoi-platform は公開のリポジトリなので、アプリと console の CI の `GITHUB_TOKEN` で読めます。アプリのリポジトリは非公開なので、プロンプト・パックを読む console の CI は、`read:packages` の個人用トークンを使います（[11-4](../11-github/04-tokens.md)）。読めないときは `Could not find io.github.duwenji.yorisoi:core-format:1.0.0` のように、版がないときと同じ文言で失敗します
 - **トークンがなければ、手元に公開したものを使う**（`mavenLocal`）: yorisoi-platform と yorisoi-sanpoguide で `./gradlew publishToMavenLocal`（プロンプト・パックは `:prompts:publishToMavenLocal`）を実行すると、パソコンの `~/.m2/repository` に公開され、それを使える。版を合わせるため、validator が使う版のコミット（タグなど）で実行する
 - **`includeGroup(…)`**: その場所からは、決めたグループのライブラリだけを取る。ほかのライブラリを、思わぬ場所から取ってこないように
 
