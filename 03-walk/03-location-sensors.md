@@ -189,6 +189,7 @@ class RidingDetector(
     private val enterHoldMs: Long = 30_000,
     private val exitHoldMs: Long = 120_000,
     private val maxAccuracyM: Float = 50f,
+    private val settleMs: Long = 300_000,
 )
 ```
 
@@ -199,6 +200,8 @@ class RidingDetector(
 | 速さは、直前の 2 点ではなく **1 分前の位置から** の距離で測る（`windowMs`） | GPS が 1 回跳ねただけで、時速 100 km と出る |
 | 精度が 50 m より悪い位置は使わない（`maxAccuracyM`） | ビルの谷間の大きくずれた位置 |
 | 速い状態が 30 秒続いたら「乗った」（`enterHoldMs`） | 坂を駆け下りた数秒 |
+| 始めて 5 分は見分けない（`settleMs`） | 走り始め・歩き始めに、GPS が位置を合わせ直す間の速すぎる動き |
+| GPS が出す速さ（`RidingFix.speedMps`）が乗るときの半分を超えなければ「乗った」にしない | 位置だけが飛び、GPS の速さは歩く・自転車の速さのとき |
 | 乗るときの速さの半分より遅い状態が 2 分続いたら「降りた」（`exitKmh`・`exitHoldMs`） | バス停・駅・信号で止まるたびに「降りた」になる |
 | 1 分前の位置がないとき（トンネルなど）は、今の状態のまま | 位置が来ないだけで「降りた」になる |
 
