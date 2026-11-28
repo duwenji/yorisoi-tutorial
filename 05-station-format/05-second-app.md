@@ -109,7 +109,7 @@ fun of(versionCode: Int) = AppProfile(AppIds.CYCLEGUIDE, Activity.CYCLE, FEATURE
 ```
 
 - 散策ガイドは、録音の音声（第 2 段）以外のほとんどの機能を持つ
-- CycleGuide は、解説と話しかけのスロット、スポットと地点のきっかけ、**読み上げ** だけ。走行中は画面を見せないので、カードや画像の見せ方は持たない
+- CycleGuide は、解説と話しかけのスロット、スポットと地点のきっかけ、**読み上げ** だけ。走行中は画面を既定では見せず、見せるときも地図と話の文字だけなので、カードや画像の見せ方は持たない
 - 過ごし方（`Activity.WALK`・`Activity.CYCLE`）が、チャンネルの `activities` と合うかも確かめる
 
 `ChannelSync` は「散策ガイドなら」「CycleGuide なら」と分岐を書きません。受け取った `AppProfile` と、チャンネルが使う機能を比べるだけです。3 本目のアプリが来ても、`ChannelSync` は直さずに済みます。管理システムも、同じ機能の一覧（yorisoi-console の [ecosystem.ts](https://github.com/duwenji/yorisoi-console/blob/main/packages/protocol/src/ecosystem.ts)）を持っていて、どのアプリでそのチャンネルを使えるかを一覧に書きます。
