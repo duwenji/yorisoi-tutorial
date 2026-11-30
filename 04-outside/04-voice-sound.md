@@ -50,7 +50,8 @@ class Speaker(context: Context) : TextToSpeech.OnInitListener {
 ### 順番に読み上げる
 
 ```kotlin
-private fun enqueue(text: String) {
+private fun enqueue(line: String) {
+    val text = if (locale.language == Locale.JAPANESE.language) spoken(line) else line
     val id = nextId.incrementAndGet().toString()
     if (inFlight.isEmpty()) {
         audio.requestAudioFocus(focus)
@@ -65,6 +66,20 @@ private fun enqueue(text: String) {
 - 文ごとに ID を付け、読み終わりの知らせ（`onDone`）で ID を消す。全部読み終わったら（`inFlight` が空になったら）後片付け
 
 `speaking` は StateFlow で、「読み上げている最中か」を外に知らせます。背景音がこれを見て音量を下げます（下で説明）。
+
+### 地名を土地の読みで: Readings
+
+読み上げエンジンは、漢字の読みを自分の辞書で決めます。足立区の「大谷田」は「おおやた」ですが、エンジンは「おおやだ」などと読むことがあります。生成 AI も地元の読みを知りません。そこで、AI の文は漢字のまま画面に出し、**エンジンに渡す直前だけ** 地名をかなに置き換えます（[platform 地名の読み](https://github.com/duwenji/yorisoi-platform/blob/main/docs/overview/place-readings.md)）。上の `enqueue` の 1 行目がそれで、声が日本語のときだけ `spoken` を通します。
+
+置き換えは [Readings.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-voice/src/main/java/io/github/duwenji/yorisoi/kit/voice/Readings.kt) です。読みの表（名前 → かな）を持ち、文を先頭から 1 字ずつ見ていきます。
+
+- **長い名前を先に**: 「大谷田新町」と「大谷田」の両方があれば、長いほうを使います。置き換えた所の中は、もう見ません
+- **すぐ前が漢字なら置き換えない**: 町名「谷中」が「大谷中学校」の中で合わないように。後ろは問いません（「大谷田公園」の「公園」は漢字でも置き換える）
+- **1 字の名前は使わない**: 「東」「北」のような名前は、地名でない所でも合ってしまう
+
+読みの表は kit-geo が作ります。周りのスポットの読み（OSM の `name:ja-Hira` や Wikidata の読み）と、運営がタイルで配る町名の読み（8-10「町名の読みを足す」）を合わせ、アプリが `SpotRepository.readings` を見て `speaker.readings` を入れ替えます。開発者モードの記録には、置き換えた名前が `readings` として残ります。
+
+`readings` と `onReplaced` は、アプリのコルーチンから入れ替えられ、読み上げを頼んだスレッドで読まれるので `@Volatile` です（下の「スレッドの間で値を受け渡す」）。
 
 ### オーディオフォーカス: ほかのアプリと音を分け合う
 
