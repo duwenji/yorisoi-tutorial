@@ -141,6 +141,8 @@
 | **WAF** | 攻撃の遮断 | 本番だけ、ログインの回数の制限 | 本番だけ、送信元ごとの制限 | — | 本番だけ、送信元ごとの制限 | [8-4](04-cognito.md)・[8-9](09-ai-relay.md)・[8-12](12-studio.md) |
 | **Budgets** | 費用の見張り | 開発用で月 5 USD | — | — | — | この章・[8-11](11-watch-and-cost.md) |
 
+このほか、4 つのスタックの外に、アカウントに 1 つずつの見張り `YorisoiAccountGuard`（**CloudTrail**・**GuardDuty**・**IAM Access Analyzer**・Budgets、[8-11](11-watch-and-cost.md)）と、本番のドメインのメール `YorisoiMail-prod`（**Route 53**・SES の受信、[8-7](07-sqs-ses-kms.md)）があります。
+
 ## IAM: だれが何をしてよいか
 
 AWS で最も大事な仕組みが **IAM**（Identity and Access Management）です。AWS の中のすべての操作は、「**だれが**（主体）、**何に**（リソース）、**何を**（アクション）してよいか」を IAM で確かめてから行われます。何も許されていなければ、何もできません（**既定は拒否**）。

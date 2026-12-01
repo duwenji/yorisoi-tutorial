@@ -11,6 +11,7 @@
 - 同じ知らせが 2 回届いても、メールは 1 通だけにする（冪等）
 - SES でメールを送る。送る準備ができるまでは「記録だけ」にする
 - 個人情報（メールアドレス）を、記録に残さない
+- 本番のドメインのメール: 届いたメールを Gmail に回し、返信はドメインの名前で出す
 - KMS のふりかえり: 管理システムの中での位置づけ
 
 ## チャンネル提供者への知らせ
@@ -190,7 +191,7 @@ send: async (mail) => {
 
 SES でメールを送るには、準備が要ります。
 
-- **送り主のドメインの確認**: 自分のドメイン（`example.com`）から送ってよいことを、DNS の設定で示す。なりすましのメールを送らせないため（ARCH-001 未決事項 No.1）
+- **送り主のドメインの確認**: 自分のドメイン（`example.com`）から送ってよいことを、DNS の設定で示す。なりすましのメールを送らせないため（ARCH-001 未決事項 No.1）。本番のドメイン `yorisoi-guide.com` は確認済み（下の「ドメインのメール」）。開発用にはドメインがない
 - **サンドボックスを出る**: 最初は「確認済みのアドレスにしか送れない」状態（サンドボックス）で、AWS に申し出て解除してもらう（console ARCH-001 未決事項 No.6）
 
 その準備ができるまで、管理システムは **`log` モード** で動いています（[8-2](02-cdk.md) の `config.notify`）。メールは送らず、「何を送るはずだったか」（件名と本文の長さ）だけをログに残します。**宛先と本文はログに書きません**。送信の準備ができたら、設定を `ses` に変えるだけで、本当に送るようになります。
@@ -207,6 +208,115 @@ SES でメールを送るには、準備が要ります。
 - skips a publisher with no verified address, or one that has left（確認済みのアドレスがない、退会したチャンネル提供者には送らない）
 
 1 つ目のテストには、`expect(JSON.stringify(log)).not.toContain('alice@example.com')` という確かめもあります。**記録にメールアドレスが入っていないこと** を、テストで守っています。
+
+## ドメインのメール: 受けて回し、ドメインの名前で返す
+
+本番には `yorisoi-guide.com` というドメインがあり、メールのアドレスを 2 つ持っています（platform ADR-PRODUCTION P-4・P-14）。スタックは管理システムとは別の `YorisoiMail-prod`（[infra/lib/mail-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/mail-stack.ts)）で、本番にだけあります。
+
+| アドレス | 用途 | 返信 |
+|---|---|---|
+| `contact@` | 散策者・チャンネル提供者からの通報、権利の申し立て | する |
+| `alerts@` | 警報・予算・GuardDuty などの知らせ（[8-11](11-watch-and-cost.md)） | しない |
+
+考え方は **「名刺の住所はドメイン、読み書きは今の Gmail」** です。公開するアドレスは個人の Gmail にしたくない。でも、受信箱を新しく契約するほどでもない。そこで、届いたメールは運営の Gmail に回し、返信も Gmail から出します。外から見えるのは `contact@yorisoi-guide.com` だけです。
+
+### 受ける: MX から SES、S3、Lambda
+
+```mermaid
+flowchart LR
+    X["相手"] -->|"contact@yorisoi-guide.com"| MX["DNS の MX<br/>（東京の SES の受信へ）"]
+    MX --> S["SES の受信のルール<br/>contact@・alerts@ だけ<br/>迷惑メール・ウイルスの判定"]
+    S -->|"1. 保管"| B["S3（30 日）"]
+    S -->|"2. 呼ぶ"| L["転送の Lambda"]
+    B --> L
+    L -->|"差出人を書き換えて送り直す"| G["運営の Gmail"]
+```
+
+1. DNS の **MX** レコードが、「このドメインのメールは東京の SES の受信へ」と案内する
+2. SES の **受信のルール** は、`contact@`・`alerts@` 宛てだけを受け、ほかの宛先は断る。迷惑メール・ウイルスを調べる（`scanEnabled`）
+3. 1 つ目の動作で S3 に保管し、2 つ目の動作で Lambda を呼ぶ。Lambda は S3 から読み、判定に落ちたものは捨て、通ったものを Gmail に送り直す
+
+```ts
+// infra/lib/mail-stack.ts
+new ses.ReceiptRuleSet(this, 'RuleSet', {
+  receiptRuleSetName: RULE_SET,
+  rules: [{
+    receiptRuleName: 'forward',
+    recipients: addresses,
+    scanEnabled: true,
+    actions: [
+      new sesActions.S3({ bucket, objectKeyPrefix: PREFIX }),
+      new sesActions.Lambda({ function: forward, invocationType: sesActions.LambdaInvocationType.EVENT }),
+    ],
+  }],
+});
+```
+
+受信のルールのまとまり（ルールセット）は、アカウントとリージョンごとに **1 つだけ有効** にできます。CDK には有効にする部品がないので、`AwsCustomResource` で SES の `setActiveReceiptRuleSet` を呼んでいます。
+
+### 差出人を書き換える理由
+
+受けたメールを、差出人もそのままに送り直すとどうなるでしょうか。相手が `@example.org` なら、「`example.org` のメールを AWS の SES が送ってきた」ことになります。`example.org` は SES から送ってよいとは言っていないので、Gmail は **なりすまし** を疑い、迷惑メールにするか、受け取りません（下の SPF・DMARC）。
+
+そこで転送の Lambda（[api/src/mail/forward.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/mail/forward.ts) の `rewrite`）は、差出人を **受けたアドレス自身** に変え、元の相手は **返信先**（`Reply-To`）に入れます。
+
+```ts
+/** Headers that belong to the original sending and would be wrong, or break signing, when we send it on. */
+const DROP = new Set(['from', 'return-path', 'sender', 'message-id', 'dkim-signature', 'reply-to']);
+// …
+const added = [`From: ${local} via Yorisoi <${ownAddress}>`];
+const replyAddress = replyTo ? valueOf(replyTo) : from ? valueOf(from) : undefined;
+if (replyAddress) added.push(`Reply-To: ${replyAddress}`);
+if (from) added.push(`X-Original-From: ${valueOf(from)}`);
+```
+
+Gmail には「contact via Yorisoi」から届き、「返信」を押すと元の相手に宛先が向きます。元の差出人は `X-Original-From` に残します。本文には触らず、8 ビットのバイトもそのまま通すため、メールを `latin1` の文字列として扱っています。
+
+### 返す: Gmail から SES の SMTP で
+
+返信を Gmail からそのまま出すと、相手には個人の Gmail のアドレスが見えます。そこで Gmail の「別のアドレスから送信」で、**SES の SMTP**（メールを出す窓口）を使います。
+
+```mermaid
+flowchart LR
+    G["運営の Gmail<br/>差出人: contact@"] -->|"SMTP（587・TLS）"| S["SES"]
+    S --> X["相手"]
+```
+
+SMTP に入るには、IAM ユーザーの鍵から作るユーザー名とパスワードが要ります。このアカウントで **ただ 1 つの IAM ユーザー** `yorisoi-smtp-contact` は、`contact@` として送ることしかできません（人の操作は SSO だけ、[8-11](11-watch-and-cost.md)）。
+
+```ts
+const smtp = new iam.User(this, 'SmtpContact', { userName: `yorisoi-smtp-${SMTP_LOCAL}` });
+smtp.addToPolicy(new iam.PolicyStatement({
+  actions: ['ses:SendRawEmail'],
+  resources: ['*'],
+  conditions: { StringEquals: { 'ses:FromAddress': `${SMTP_LOCAL}@${domain}` } },
+}));
+```
+
+鍵は CDK では作りません。CDK で作ると、秘密がテンプレートや出力に残るからです。配備のあと CLI で作り、SMTP のパスワードに変えて Gmail の設定にだけ入れます（[docs/operations/deploy.md](https://github.com/duwenji/yorisoi-console/blob/main/docs/operations/deploy.md)「ドメインのメール」）。
+
+### 本物のメールと認めてもらう 3 つの印
+
+ドメインからメールを出すときは、受け取る側に「なりすましではない」と示します。どれも DNS に書きます。
+
+| 印 | たとえると | このスタックでは |
+|---|---|---|
+| **SPF** | 「うちのメールは、この郵便局からしか出しません」という届け出 | `v=spf1 include:amazonses.com -all`。SES だけ。MAIL FROM の `mail.yorisoi-guide.com` にも SES が書く |
+| **DKIM** | 封筒の割り印。途中で書き換えられていない証明 | `ses.Identity.publicHostedZone(zone)` で、SES の鍵の CNAME を 3 つ書く |
+| **DMARC** | SPF・DKIM に合わないメールをどう扱ってほしいかの方針 | `v=DMARC1; p=none`（まず様子を見る。集計の報告は受けない） |
+
+転送の Lambda が差出人を自分のドメインに変えるのは、この 3 つに合わせるためです。
+
+### サンドボックスのあいだ
+
+SES は最初、確認済みのアドレスにしか送れません（サンドボックス）。転送先の Gmail も SES の ID にして確認しておくと、解除の前でも転送できます。
+
+```ts
+const targets = [...new Set(Object.values(forwards))];
+targets.forEach((address, i) => new ses.EmailIdentity(this, `Forward${i}`, { identity: ses.Identity.email(address) }));
+```
+
+知らない相手への返信と、管理システムからチャンネル提供者への知らせ（上の `ses` モード）は、サンドボックスの解除のあとです 🚧。
 
 ## KMS のふりかえり
 
@@ -258,6 +368,29 @@ git checkout -- api/src/notify/notify.ts
 git status
 ```
 
+## ハンズオン 2: 差出人の書き換えを外す
+
+転送の書き換えのテストを使います（AWS のアカウントは要りません）。
+
+```sh
+cd /c/Dev/apps/yorisoi-console
+npx vitest run api/test/mail-forward.test.ts
+```
+
+5 件のテストが通ります。次に、[api/src/mail/forward.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/mail/forward.ts) の `DROP` から `'from'` を消して、もう一度流します。
+
+```
+     × drops what belonged to the original sending, folded lines included
+AssertionError: expected 'From: contact via Yorisoi <contact@yo…' not to match /^From: "Hanako/m
+      Tests  1 failed | 4 passed (5)
+```
+
+元の差出人の `From:` が残り、`From:` が 2 つあるメールになりました。どちらが使われるかは受け取る側しだいで、相手のドメインのまま SES から出れば、なりすましと疑われます。元に戻します。
+
+```sh
+git checkout -- api/src/mail/forward.ts
+```
+
 ## つまずきやすいところ
 
 - **すぐにしなくてよい仕事は、待ち行列に**: 利用者を待たせない。失敗で本来の操作を巻き添えにしない
@@ -266,6 +399,9 @@ git status
 - **何度やってもだめなものは脇に置き、人に知らせる**: デッドレターキューと警報
 - **個人情報をログや記録に残さない**: 宛先や本文を書かない。テストで守る
 - **SES は準備が要る**: ドメインの確認とサンドボックスの解除。それまでは送らずに記録だけ
+- **受けたメールを、差出人のまま送り直さない**: 相手のドメインのまま SES から出すと、なりすましと疑われる。差出人は自分のアドレスに、相手は `Reply-To` に
+- **受信のルールセットは、アカウントとリージョンで 1 つだけ有効**: 作っただけでは動かない
+- **秘密の鍵を CDK で作らない**: テンプレートや出力に残る。CLI で作り、使う場所にだけ置く
 
 ## 確認問題
 
@@ -287,6 +423,13 @@ git status
 <summary>問 3. 開発用では、チャンネル提供者へのメールはどうなっていますか。</summary>
 
 送られません。送信のドメインがまだないため `log` モードで動いていて、何を送るはずだったか（件名と本文の長さ）だけをログに残します。宛先と本文はログに書きません。
+
+</details>
+
+<details>
+<summary>問 4. 本番の <code>contact@yorisoi-guide.com</code> に届いたメールを、運営の Gmail に送り直すとき、差出人を書き換えるのはなぜですか。</summary>
+
+相手のドメインのまま SES から送り直すと、そのドメインが SES から送ってよいと言っていないので、SPF・DMARC に合わず、なりすましと疑われるからです。差出人を受けたアドレス（自分のドメイン）に変え、元の相手は <code>Reply-To</code> に入れるので、Gmail で返信すれば元の相手に届きます。
 
 </details>
 
