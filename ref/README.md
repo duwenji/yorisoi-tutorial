@@ -9,7 +9,7 @@
 
 ## カードの一覧
 
-✅ は執筆済みです（51 枚）。章を書くときに、その章で出てくる技術のカードを一緒に作りました。
+✅ は執筆済みです（53 枚）。章を書くときに、その章で出てくる技術のカードを一緒に作りました。
 
 ### 暗号
 
@@ -69,6 +69,8 @@
 | [EventBridge](eventbridge.md) | ✅ | 8-3、8-10、8-11、8-12 |
 | [Amazon Transcribe](transcribe.md) | ✅ | 8-12 |
 | [CloudWatch と SNS](cloudwatch-sns.md) | ✅ | 8-3、8-9、8-11 |
+| [Route 53](route53.md) | ✅ | 8-7 |
+| [CloudTrail と GuardDuty](cloudtrail-guardduty.md) | ✅ | 8-11 |
 
 ### AWS をサービスの種類から引く
 
@@ -82,10 +84,11 @@
 | 入口とログイン | [API Gateway](api-gateway.md)・[Cognito](cognito.md) | WAF（[8-4](../08-aws/04-cognito.md)・[8-9](../08-aws/09-ai-relay.md)） |
 | 保存 | [DynamoDB](dynamodb.md)・[S3](s3.md) | |
 | 配信 | [CloudFront](cloudfront.md) | |
+| 名前（DNS） | [Route 53](route53.md) | ACM の証明書（本番で使う） |
 | つなぐ・動かす | [SQS](sqs.md)・[SES](ses.md)・[EventBridge](eventbridge.md) | |
 | 鍵・設定・秘密 | [AWS KMS](aws-kms.md)・[Parameter Store](parameter-store.md) | Secrets Manager（[8-3](../08-aws/03-lambda-apigw.md)・[8-9](../08-aws/09-ai-relay.md)） |
 | 生成 AI・音声 | [Amazon Bedrock](bedrock.md)・[Amazon Transcribe](transcribe.md) | |
-| 見張りと費用 | [CloudWatch と SNS](cloudwatch-sns.md) | AWS Budgets・タグ（[8-1](../08-aws/01-aws-basics.md)・[8-11](../08-aws/11-watch-and-cost.md)） |
+| 見張りと費用 | [CloudWatch と SNS](cloudwatch-sns.md)・[CloudTrail と GuardDuty](cloudtrail-guardduty.md) | AWS Budgets・タグ（[8-1](../08-aws/01-aws-basics.md)・[8-11](../08-aws/11-watch-and-cost.md)） |
 
 ### Google Play
 

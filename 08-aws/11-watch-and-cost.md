@@ -2,7 +2,7 @@
 
 [目次](../README.md) ＞ 第 8 部 ＞ 8-11
 
-> ログ・警報・知らせの仕組みは [技術カード: CloudWatch と SNS](../ref/cloudwatch-sns.md)、出来事で動かす仕組みは [技術カード: EventBridge](../ref/eventbridge.md) にあります。
+> ログ・警報・知らせの仕組みは [技術カード: CloudWatch と SNS](../ref/cloudwatch-sns.md)、出来事で動かす仕組みは [技術カード: EventBridge](../ref/eventbridge.md)、アカウントの見張りは [技術カード: CloudTrail と GuardDuty](../ref/cloudtrail-guardduty.md) にあります。
 
 ## この章で学ぶこと
 
@@ -11,6 +11,7 @@
 - 「失敗が来た」だけでなく「成功が来ない」を見張る
 - ログをどれだけ残すか、何を書かないか
 - 3 つのスタックの費用を、タグで分けて見る。予算が数えるもの、数えないもの
+- スタックの外側: アカウント全体を見張る（変更の記録・怪しい動き・外から使える設定・ルートの利用）
 
 この章は新しい部品を作りません。[8-3](03-lambda-apigw.md)・[8-9](09-ai-relay.md)・[8-10](10-spot-tiles.md) で 1 つずつ見てきた見張りを、3 つのスタックを横に並べて読み直します。
 
@@ -117,6 +118,49 @@ if (config.alarmEmail) alarms.addSubscription(new subscriptions.EmailSubscriptio
 
 メールの購読は、配備したあとに届く **確認のメールのリンクを開くまで有効になりません**。開き忘れると、警報が鳴ってもだれにも届きません（[docs/operations/spot-tiles.md](https://github.com/duwenji/yorisoi-console/blob/main/docs/operations/spot-tiles.md)）。
 
+## アカウント全体の見張り
+
+ここまでの見張りは、どれも **スタックの中** の困りごとでした。もう 1 つ、**アカウントそのもの** の困りごとがあります。鍵が漏れて知らない人が API を呼ぶ、バケットをうっかり公開する、だれかが IAM を書き換える、といったことです。
+
+本番は開発用と同じアカウントに置くと決めたので（platform ADR-PRODUCTION P-1）、開発の作業から本番を守る仕組みが要ります。アカウントに 1 つずつの見張りを、スタック `YorisoiAccountGuard`（[infra/lib/account-guard-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/account-guard-stack.ts)）と CLI で入れています（P-2・P-9・P-15）。
+
+| 見張り | 何をするか | どこで |
+|---|---|---|
+| **CloudTrail** の証跡 | だれが何を変えたかを、全リージョン分 S3 に 1 年残す。読むだけの操作は残さない | 東京（スタック） |
+| **GuardDuty** | 操作の記録・DNS・通信から、鍵の漏れや怪しい API の呼び出しを見つける。重要度「中」以上を知らせる | 東京（CLI ＋ スタックのルール） |
+| **IAM Access Analyzer** | S3・KMS・Secrets Manager・ロールなどで、アカウントの外から使える設定を見つける | 東京（CLI ＋ スタックのルール） |
+| S3 の公開をアカウント全体で防ぐ | どのバケットも、誤って公開できないようにする | アカウント（CLI） |
+| ルートの利用・IAM の変更の知らせ | ルートユーザーが入った、CDK 以外で IAM が変わった | us-east-1（スタック） |
+| AWS Budgets | 本番（タグ `environment=prod`）に月 60 USD、アカウント全体に月 80 USD | 東京（スタック） |
+
+### なぜ us-east-1 にも置くのか
+
+IAM とルートのログインは、リージョンを持たない **グローバル** なサービスです。その出来事は、us-east-1 の EventBridge に届きます。東京にルールを置いても拾えないので、同じスタックを us-east-1 にも配備し、そちらにだけこの 2 つのルールを置いています（[infra/bin/account-guard.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/bin/account-guard.ts)）。
+
+```ts
+for (const [id, region] of [['Home', HOME_REGION], ['UsEast1', 'us-east-1']] as const) {
+  const stack = new AccountGuardStack(app, `YorisoiAccountGuard-${id}`, { stackName: 'YorisoiAccountGuard', alertEmail, env: { region }, /* … */ });
+}
+```
+
+### 配備のたびに鳴らない工夫
+
+CDK で配備すると、CloudFormation がロールを作ったり変えたりします。それをすべて知らせると、配備のたびにメールが届き、本当に大事な知らせが埋もれます。そこで、**CDK の実行ロール（名前が `cdk-` で始まる）を通した変更は除き**、人が SSO で変えたときだけ知らせます。
+
+```ts
+userIdentity: { type: ['AssumedRole'], sessionContext: { sessionIssuer: { userName: [{ 'anything-but': { prefix: 'cdk-' } }] } } },
+```
+
+`anything-but` は EventBridge の「これ以外」の書き方です。
+
+### 人の操作は SSO だけ
+
+このアカウントには、人のための IAM ユーザーを置きません。運営・開発者は IAM Identity Center（SSO）で入り、一時的な権限だけを使います。長く使える鍵を持たないので、漏れる鍵がありません。例外は、本番のメールの返信に使う SMTP のユーザー 1 つだけで、`contact@` として送ることしかできません（[8-7](07-sqs-ses-kms.md)）。
+
+### 入れなかったもの
+
+Security Hub・AWS Config・Inspector・Macie・Detective は入れていません。運営 1 人では知らせが多すぎ、費用も月 5〜15 USD 増えるからです（P-15）。見張りは「全部入れる」より、**知らせを読み切れる量にとどめる** ほうが役に立ちます。
+
 ## ログ: どれだけ残し、何を書かないか
 
 Lambda と Fargate が標準出力に書いたものは、CloudWatch Logs のロググループに残ります。何もしなければ **ずっと残り**、保存した量だけ費用がかかります。
@@ -153,7 +197,9 @@ costFilters: { TagKeyValue: [`user:project$${PROJECT_TAG}`] },
 
 中継とタイルの費用は、この予算に入りません。中継には別の守りがあります。月の予算を Parameter Store に置き、中継が自分で使った額を数えて、超えたら止まります（[8-9](09-ai-relay.md)）。80% で `BudgetNear`、止まったら `Paused` の警報が鳴ります。AWS Budgets は「超えそう」と知らせるだけで止めないので、使った分だけ費用がかかる Bedrock には、止める仕組みを自分で持たせています。
 
-タグで費用を数えるには、請求の画面で `project` を **コスト配分タグ** として一度だけ有効にする必要があります。有効にするまで、予算は 0 USD と数えます（[docs/operations/cost.md](https://github.com/duwenji/yorisoi-console/blob/main/docs/operations/cost.md)）。
+アカウントの見張りのスタックにも、本番（タグ `environment=prod`）とアカウント全体の 2 つの予算があります（上の「アカウント全体の見張り」）。
+
+タグで費用を数えるには、請求の画面で `project`・`environment` を **コスト配分タグ** として一度だけ有効にする必要があります。有効にするまで、予算は 0 USD と数えます（[docs/operations/cost.md](https://github.com/duwenji/yorisoi-console/blob/main/docs/operations/cost.md)）。
 
 ## ハンズオン: 3 つのスタックの見張りを一覧する
 
@@ -161,12 +207,13 @@ AWS のアカウントは要りません。3 つのスタックのテンプレ�
 
 ### 1. テンプレートを作る
 
-管理システムは [8-1](01-aws-basics.md) のハンズオンで作った `.local/cdkout/` を使います。中継とタイルを作ります（タイルは [8-10](10-spot-tiles.md) で作っていれば不要）。
+管理システムは [8-1](01-aws-basics.md) のハンズオンで作った `.local/cdkout/` を使います。中継とタイル、アカウントの見張りを作ります（タイルは [8-10](10-spot-tiles.md) で作っていれば不要）。
 
 ```sh
 cd /c/Dev/apps/yorisoi-console/infra
 npx cdk synth -a "npx tsx bin/relay.ts" -c env=dev -o ../.local/cdkout-relay --quiet
 npx cdk synth -a "npx tsx bin/tiles.ts" -c env=dev -o ../.local/cdkout-tiles --quiet
+npx cdk synth -a "npx tsx bin/account-guard.ts" -c alertEmail=you@example.com -o ../.local/cdkout-guard --quiet
 cd ..
 ```
 
@@ -190,10 +237,23 @@ for path in sorted(glob.glob('.local/cdkout*/Yorisoi*.template.json')):
             print('  予算  ', p['Budget']['BudgetLimit'])
         elif r['Type'] == 'AWS::Logs::LogGroup':
             print('  ログ  ', name[:40], p.get('RetentionInDays', '消さない'))
+        elif r['Type'] == 'AWS::CloudTrail::Trail':
+            print('  証跡  ', 'すべてのリージョン' if p.get('IsMultiRegionTrail') else '1 つのリージョン')
 EOF
 ```
 
 ```
+== YorisoiAccountGuard-Home
+  宛先   email
+  証跡   すべてのリージョン
+  予算   {'Amount': 60, 'Unit': 'USD'}
+  予算   {'Amount': 80, 'Unit': 'USD'}
+  ルール GuardDuty found something of medium severity or above (platform ADR-PR
+  ルール IAM Access Analyzer found access from outside the account (platform AD
+== YorisoiAccountGuard-UsEast1
+  宛先   email
+  ルール The root user signed in or made a call (platform ADR-PRODUCTION P-15)
+  ルール IAM was changed outside a CDK deployment (platform ADR-PRODUCTION P-15
 == YorisoiAiRelay-dev
   ログ   RelayLogs019433A2 14
   宛先   email
@@ -218,7 +278,8 @@ EOF
 ### 3. 読む
 
 - 管理システムには **宛先（`email`）がない**。8-1 の合成で `-c alarmEmail=…` を渡さなかったからです。この合成のまま配備すると、警報が鳴ってもだれにも届きません。`-c alarmEmail=you@example.com` を足して合成し直し、宛先が増えるのを確かめてください
-- 予算は管理システムにだけある
+- 予算は管理システム（タグ `project`）と、アカウントの見張り（本番とアカウント全体）にある
+- アカウントの見張りは 2 つのリージョンに分かれ、ルートと IAM の 2 つのルールは us-east-1 の側にある
 - ログの残す期間（`RetentionInDays`）が、上の表と合っている
 - 中継の警報の説明には、決定の番号（R-10 など）が書いてある。鳴ったとき、なぜその警報があるのかを API-AI-RELAY でたどれます
 
@@ -229,6 +290,8 @@ EOF
 - **ロググループは、何もしなければずっと残る**: 残す期間を決める。書かないものも決める
 - **予算は知らせるだけで、止めない**: 使った分だけかかる部品には、自分で止める仕組みが要ることがある
 - **タグは、請求の画面で有効にするまで数えられない**
+- **IAM とルートの出来事は us-east-1 に届く**: 東京のルールでは拾えない
+- **見張りは読み切れる量に**: 配備のたびに鳴る知らせは、大事な知らせを埋もれさせる
 
 ## 確認問題
 
@@ -250,6 +313,13 @@ EOF
 <summary>問 3. AWS Budgets の予算は、中継の Bedrock の費用を数えますか。数えないなら、中継の費用はどう守っていますか。</summary>
 
 数えません。予算はタグ <code>project=yorisoi-console</code> の費用だけを数え、中継のタグは <code>yorisoi-ai-relay</code> だからです。中継は、Parameter Store に置いた月の予算まで使ったら自分で止まり、80% で <code>BudgetNear</code>、止まったら <code>Paused</code> の警報で運営に知らせます。
+
+</details>
+
+<details>
+<summary>問 4. IAM が変わったことを知らせるルールを、東京ではなく us-east-1 に置いているのはなぜですか。CDK の配備で鳴らないのはなぜですか。</summary>
+
+IAM とルートのログインはグローバルなサービスで、その出来事は us-east-1 の EventBridge に届くからです。CDK の配備でロールが変わっても鳴らないのは、ルールが <code>anything-but</code> で、名前が <code>cdk-</code> で始まる実行ロールを通した変更を除いているからです。
 
 </details>
 

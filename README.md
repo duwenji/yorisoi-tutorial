@@ -116,11 +116,11 @@ flowchart LR
 | [8-4 Cognito でログイン](08-aws/04-cognito.md) | ユーザープール、グループ、全員に MFA、登録の後処理、認可コード ＋ PKCE、JWT の中身 |
 | [8-5 DynamoDB の 1 テーブル設計](08-aws/05-dynamodb.md) | アクセスパターンからキーを決める、疎な GSI、条件つき書き込み、トランザクション、上限と TTL。DynamoDB Local で試す |
 | [8-6 S3 と CloudFront](08-aws/06-s3-cloudfront.md) | 4 つのバケット、署名つき POST、OAC、キャッシュの長さと無効化、画面と API を 1 つの場所に |
-| [8-7 SQS・SES・KMS](08-aws/07-sqs-ses-kms.md) | 待ち行列とデッドレターキュー、少なくとも 1 回と冪等、メールを送る前の準備、KMS の鍵ポリシー |
+| [8-7 SQS・SES・KMS](08-aws/07-sqs-ses-kms.md) | 待ち行列とデッドレターキュー、少なくとも 1 回と冪等、メールを送る前の準備、本番のドメインのメール（受けて Gmail に回す・差出人の書き換え・SMTP で返す・SPF と DKIM と DMARC）、KMS の鍵ポリシー。差出人の書き換えをテストで壊す |
 | [8-8 Kotlin の Lambda](08-aws/08-kotlin-lambda.md) | `validator`、`RequestHandler`、zip の形、JVM の起動を速くする工夫、S3 のイベントが 2 回来るとき |
 | [8-9 運営の AI の中継](08-aws/09-ai-relay.md) | 別のスタック、REST API と WAF、使い捨ての値と Play Integrity とトークン、回数と予算を条件つきの更新で守る、Parameter Store、Bedrock の Converse、残さないものをテストで守る |
 | [8-10 スポットのタイル配信](08-aws/10-spot-tiles.md) | 3 つ目のスタック、Lambda ではなく Fargate、公開サブネットだけで NAT なしの VPC、Scheduler で毎週動かす、変わったタイルだけ上げる、自治体のオープンデータから地域の催しを足す、減ったら差し替えない、失敗を EventBridge のルールで拾う。NAT の守りをテストで壊す |
-| [8-11 見張りと費用](08-aws/11-watch-and-cost.md) | 3 つのスタックの知らせ方、警報の数字の 3 つの出どころ（AWS の数字・EMF・出来事）、成功が来ないことを見張る、SNS の購読、ログの期間と書かないもの、タグで分ける費用と予算が数えるもの。3 つのテンプレートから見張りを一覧する |
+| [8-11 見張りと費用](08-aws/11-watch-and-cost.md) | 3 つのスタックの知らせ方、警報の数字の 3 つの出どころ（AWS の数字・EMF・出来事）、成功が来ないことを見張る、SNS の購読、ログの期間と書かないもの、タグで分ける費用と予算が数えるもの、アカウント全体の見張り（CloudTrail・GuardDuty・Access Analyzer・ルートと IAM の知らせ）。テンプレートから見張りを一覧する |
 | [8-12 その場の素材（スタジオ・一言）](08-aws/12-studio.md) | 4 つ目のスタック、Parameter Store の名前でスタックをつなぐ、別のスタックの表をキーで絞って読む、区画ごとのパーティション、署名付き POST で音声を上げる、Transcribe を待たずに出来事で続ける、安い確認を先に、名前を出さない数 |
 
 ### 第 9 部 管理画面と開発の進め方 ✅
@@ -167,7 +167,7 @@ flowchart LR
 | 第 5 部: [GitHub Actions](ref/github-actions.md)・[ジオハッシュ](ref/geohash.md) | ✅ |
 | 第 7 部: [npm workspaces](ref/npm-workspaces.md)・[OpenAPI](ref/openapi.md)・[Vitest](ref/vitest.md)・[Docker](ref/docker.md) | ✅ |
 | 第 6 部の 5 枚: [SHA-256](ref/sha-256.md)・[Ed25519](ref/ed25519.md)・[base64url と base32](ref/base64url-base32.md)・[AWS KMS](ref/aws-kms.md)・[Tink](ref/tink.md) | ✅ |
-| 第 8 部: [IAM](ref/iam.md)・[AWS CDK](ref/aws-cdk.md)・[Lambda](ref/lambda.md)・[API Gateway](ref/api-gateway.md)・[Cognito](ref/cognito.md)・[DynamoDB](ref/dynamodb.md)・[S3](ref/s3.md)・[CloudFront](ref/cloudfront.md)・[SQS](ref/sqs.md)・[SES](ref/ses.md)・[Amazon Bedrock](ref/bedrock.md)・[Parameter Store](ref/parameter-store.md)・[ECS と Fargate](ref/ecs-fargate.md)・[VPC](ref/vpc.md)・[EventBridge](ref/eventbridge.md)・[CloudWatch と SNS](ref/cloudwatch-sns.md)・[Amazon Transcribe](ref/transcribe.md) | ✅ |
+| 第 8 部: [IAM](ref/iam.md)・[AWS CDK](ref/aws-cdk.md)・[Lambda](ref/lambda.md)・[API Gateway](ref/api-gateway.md)・[Cognito](ref/cognito.md)・[DynamoDB](ref/dynamodb.md)・[S3](ref/s3.md)・[CloudFront](ref/cloudfront.md)・[SQS](ref/sqs.md)・[SES](ref/ses.md)・[Amazon Bedrock](ref/bedrock.md)・[Parameter Store](ref/parameter-store.md)・[ECS と Fargate](ref/ecs-fargate.md)・[VPC](ref/vpc.md)・[EventBridge](ref/eventbridge.md)・[CloudWatch と SNS](ref/cloudwatch-sns.md)・[Amazon Transcribe](ref/transcribe.md)・[Route 53](ref/route53.md)・[CloudTrail と GuardDuty](ref/cloudtrail-guardduty.md) | ✅ |
 | 第 9 部: [React](ref/react.md)・[Vite](ref/vite.md)・[OIDC](ref/oidc.md)・[WebCrypto](ref/webcrypto.md) | ✅ |
 | 第 10 部: [Android App Bundle](ref/android-app-bundle.md)・[Google Play Developer API](ref/play-developer-api.md)・[サービス アカウントと OAuth 2.0](ref/service-account-oauth.md)・[Play Integrity API](ref/play-integrity.md) | ✅ |
 | 第 11 部: [Git](ref/git.md)・[プルリクエスト](ref/pull-request.md)・[gh CLI](ref/gh-cli.md)・[GITHUB_TOKEN と個人用のトークン](ref/github-token.md)・[GitHub Packages](ref/github-packages.md)・[GitHub Pages](ref/github-pages.md) | ✅ |
