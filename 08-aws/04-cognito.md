@@ -195,12 +195,12 @@ authorizer: new authorizers.HttpJwtAuthorizer('Jwt', issuer, { jwtAudience: [cli
 
 | 備え | 場所 |
 |---|---|
-| ① ユーザープールに **AWS WAF** を付け、送信元の IP ごとに、5 分で 300 回を超える要求を止める。評判の悪い IP（AWS が管理する一覧）も止める | `console-app.ts` の `UserPoolWaf`（本番だけ） |
+| ① ユーザープールに **AWS WAF** を付け、送信元の IP ごとに、5 分で 300 回を超える要求を止める。評判の悪い IP（AWS が管理する一覧）も止める | `console-app.ts` の `UserPoolWafAssociation`（本番だけ。ウェブ ACL は中継のスタックが作るものを共用、[8-9](09-ai-relay.md)） |
 | ② API Gateway の流量の制限（1 秒 20 回） | [8-3](03-lambda-apigw.md) |
 | ③ チャンネル提供者ごとの上限（チャンネルは 5 つ、申請は 1 日 20 回、試用チケットは 1 日 10 回） | DM-001 M-2、[8-5](05-dynamodb.md) |
 | ④ 全員に MFA | この章 |
 
-WAF は月に約 7 USD かかるので、登録を公開していない開発用では外しています（`config.cost.waf`、[docs/operations/cost.md](https://github.com/duwenji/yorisoi-console/blob/main/docs/operations/cost.md)）。
+WAF は月に数ドルかかるので、登録を公開していない開発用では外しています（`config.cost.waf`、[docs/operations/cost.md](https://github.com/duwenji/yorisoi-console/blob/main/docs/operations/cost.md)）。
 
 ## ハンズオン: ログインの設定と、トークンの中身を見る
 

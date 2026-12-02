@@ -22,7 +22,7 @@
 
 ```mermaid
 flowchart LR
-    APP["アプリ<br/>（kit-llm の RelayClient）"] -->|"HTTPS"| WAF["AWS WAF<br/>（本番だけ）"]
+    APP["アプリ<br/>（kit-llm の RelayClient）"] -->|"HTTPS"| WAF["AWS WAF<br/>（本番だけ。スタジオ・管理システムと共用）"]
     WAF --> API["API Gateway<br/>（REST API）"]
     API --> FN["Lambda<br/>relay/handler.ts"]
     FN --> DB[("DynamoDB<br/>使い捨ての値・トークン・回数・月の費用")]
@@ -55,6 +55,19 @@ const stack = new RelayStack(app, `YorisoiAiRelay-${name}`, { /* … */ });
 - 配備の失敗や巻き戻しが、もう一方を巻き込まない
 
 API は、管理システム（[8-3](03-lambda-apigw.md)）の **HTTP API** ではなく **REST API** にしています。安くて速いのは HTTP API ですが、AWS WAF（送信元ごとの要求の数を制限する防火壁）を付けられるのは REST API だけだからです。キーのいらない入口なので、送信元ごとの制限を付けられることを優先しました。WAF は月に数ドルかかるので、本番だけに付けます。
+
+本番の WAF の **ウェブ ACL**（ルールをまとめたもの）は 1 つだけで、中継のスタックが作ります（[infra/lib/waf.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/waf.ts) の `sharedWebAcl`）。ウェブ ACL は 1 つにつき月 5 USD かかるので、スタジオの API（[8-12](12-studio.md)）と管理システムのユーザープール（[8-4](04-cognito.md)）も、同じものにつなぎます（platform の [ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) P-13）。
+
+```ts
+...hosts.map((h, i) => ({
+  name: `RateLimit${h.rule}`,
+  // …
+  statement: { rateBasedStatement: { limit: LIMIT, evaluationWindowSec: 300, aggregateKeyType: 'IP', scopeDownStatement: hostIs(h.host) } },
+})),
+```
+
+- 送信元ごとの回数（5 分 300 回）は、要求の **宛先** で分けて数える。`relay.yorisoi-guide.com` あて、`local.yorisoi-guide.com` あて、それ以外（ユーザープールなど）で別々に数えるので、1 つの用途の使い方がほかの用途の回数を減らさない
+- ウェブ ACL の ARN は Parameter Store（`/yorisoi-ai-relay/<env>/waf-acl-arn`）に置き、スタジオと管理システムは配備のときに読んでつなぐ（`attachSharedWebAcl`）。だから **中継を先に配備する**
 
 ## 判断と、読み書きを分ける
 
@@ -356,6 +369,7 @@ git status
 - **キーを持たない**: AWS の中のサービスは IAM ロールで呼べます。持たないキーは漏れません
 - **「残さない」はテストで守る**: ログの 1 行で破れる決まりは、目印の文字列で確かめます
 - **開発用と本番の違いを把握する**: 開発用は Play Integrity を確かめず、WAF もありません。本番に出す前に、本番の設定で確かめます
+- **WAF の説明文に使える文字は限られる**: かっこやアポストロフィを入れると、本番の配備のときに作成が失敗します。テストで確かめておきます
 
 ## 確認問題
 
