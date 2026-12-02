@@ -11,6 +11,7 @@
 - `requestHash` で、判定をその 1 回の要求に結びつける
 - サーバーが判定を Google に読み解いてもらい、中身を確かめる
 - 開発用と本番の違い
+- Google に判定を読み解いてもらえる回数の上限
 
 ## なぜ要るのか
 
@@ -59,7 +60,7 @@ override suspend fun token(requestHash: String): String {
 - **準備**（`prepareIntegrityToken`）は時間がかかるので、1 回だけして、できた `provider` を取っておく。`Mutex`（[3-1](../03-walk/01-coroutines.md)）で、2 つの要求が同時に準備しないようにする
 - **判定を取る**（`request`）ときに、`requestHash` を渡す。判定にこの値が入るので、サーバーは「この要求のための判定か」を確かめられる
 - 失敗したら、`provider` を捨てて、次は準備からやり直す。準備したものは、時間がたつと使えなくなることがあるから
-- `cloudProjectNumber` は、Play Console のアプリにつないだ Google Cloud のプロジェクトの番号。判定を読み解く権限が、このプロジェクトに結びつく
+- `cloudProjectNumber` は、Play Console のアプリにつないだ Google Cloud のプロジェクトの番号。判定を読み解く権限が、このプロジェクトに結びつく。プロジェクトは、Play Console のアプリの「Google Play による保護」の Play Integrity API の欄でつなぐ（前は「アプリの完全性」にあった）
 
 ### requestHash: 判定を 1 回の要求に結びつける
 
@@ -108,12 +109,27 @@ export function checkVerdict(payload: IntegrityPayload, expect: { packageName: s
 |---|---|---|
 | Play Integrity | 確かめない（`verifyIntegrity` がない） | 確かめる |
 | アプリが送るもの | 判定を送らない（`cloudProjectNumber` が 0） | 判定を送る |
-| 1 か月の予算 | 小さい | 運営が決めた額 |
+| 1 か月の予算 | 小さい（10 USD） | 30 USD から始め、使われ方を見て上げる |
 | WAF | なし | あり |
 
 開発中のアプリは Play から入れたものではないので、判定が通りません。そこで開発用の中継は判定を求めず、その代わりに予算を小さくしています（[8-9](../08-aws/09-ai-relay.md)）。
 
-🚧 今のリリース版も、開発用の中継を使っています（`AI_RELAY_URL` は開発用、`PLAY_CLOUD_PROJECT_NUMBER` は 0）。本番の中継に切り替えるには、Play Console のアプリに Google Cloud のプロジェクトをつなぎ、その番号を `PLAY_CLOUD_PROJECT_NUMBER` に入れ、判定を読み解くサービス アカウントの鍵を本番の中継（Secrets Manager）に入れる必要があります（SanpoGuide の [TODO「Google Play での公開」](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/docs/TODO.md#google-play-での公開)）。
+🚧 本番の中継（`https://relay.yorisoi-guide.com/`）は配備してあり、両アプリに Google Cloud のプロジェクトをつなぎ、判定を読み解くサービス アカウントの鍵も本番の中継（Secrets Manager）に入れてあります。ただ、今のリリース版はまだ開発用の中継を使っています（`AI_RELAY_URL` は開発用、`PLAY_CLOUD_PROJECT_NUMBER` は 0）。アプリの接続先を本番に切り替え、`PLAY_CLOUD_PROJECT_NUMBER` に本番のプロジェクトの番号を入れるのは、platform の [ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) の段 6 です。
+
+## 読み解ける回数の上限
+
+Google に判定を読み解いてもらう `decodeIntegrityToken` には、Google Cloud のプロジェクトごとに回数の上限（割り当て）があります。本番のプロジェクトでは次のとおりです。
+
+| 上限 | 値 |
+|---|---|
+| 1 日 | 10,000 回 |
+| 1 分 | 27 回 |
+
+中継が判定を読み解くのは **セッションを開くときだけ** で、セッションは 24 時間使えます。解説や雑談のたびには読み解きません。そのため、1 日に使う端末がおよそ 1 万台になるまでは足ります。セッションを長く使えるようにしているのは、回数の上限を節約するためでもあります。
+
+上限を超えると、Google が判定を読み解いてくれず、中継はセッションを作れません（`upstream_error`）。その散策者は、その間は運営の AI を使えず、アプリは AI を使えないときと同じ定型文で続けます。すでにセッションを持っている人には影響しません。
+
+気をつけるのは 1 分の上限です。朝などに多くの人が一斉にアプリを開くと、1 日の合計は少なくても 1 分 27 回に当たることがあります。使う端末が増えてきたら、Play Console から上限の引き上げを申請します（API-AI-RELAY 未決事項 No.1）。
 
 ## 判定に頼りすぎない
 
