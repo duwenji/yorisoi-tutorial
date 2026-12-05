@@ -122,7 +122,7 @@ if (config.alarmEmail) alarms.addSubscription(new subscriptions.EmailSubscriptio
 
 ここまでの見張りは、どれも **スタックの中** の困りごとでした。もう 1 つ、**アカウントそのもの** の困りごとがあります。鍵が漏れて知らない人が API を呼ぶ、バケットをうっかり公開する、だれかが IAM を書き換える、といったことです。
 
-本番は開発用と同じアカウントに置くと決めたので（platform ADR-PRODUCTION P-1）、開発の作業から本番を守る仕組みが要ります。アカウントに 1 つずつの見張りを、スタック `YorisoiAccountGuard`（[infra/lib/account-guard-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/account-guard-stack.ts)）と CLI で入れています（P-2・P-9・P-15）。
+本番は開発用と同じアカウントに置くと決めたので（console [ARCH-001](https://github.com/duwenji/yorisoi-console/blob/main/docs/design/architecture.md) A-2）、開発の作業から本番を守る仕組みが要ります。アカウントに 1 つずつの見張りを、スタック `YorisoiAccountGuard`（[infra/lib/account-guard-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/account-guard-stack.ts)）と CLI で入れています（P-2・P-9・P-15）。
 
 | 見張り | 何をするか | どこで |
 |---|---|---|
@@ -252,7 +252,7 @@ EOF
   ルール IAM Access Analyzer found access from outside the account (platform AD
 == YorisoiAccountGuard-UsEast1
   宛先   email
-  ルール The root user signed in or made a call (platform ADR-PRODUCTION P-15)
+  ルール The root user signed in or made a call (ARCH-001 A-26)
   ルール IAM was changed outside a CDK deployment (platform ADR-PRODUCTION P-15
 == YorisoiAiRelay-dev
   ログ   RelayLogs019433A2 14

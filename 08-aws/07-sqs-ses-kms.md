@@ -211,7 +211,7 @@ SES でメールを送るには、準備が要ります。
 
 ## ドメインのメール: 受けて回し、ドメインの名前で返す
 
-本番には `yorisoi-guide.com` というドメインがあり、メールのアドレスを 2 つ持っています（platform ADR-PRODUCTION P-4・P-14）。スタックは管理システムとは別の `YorisoiMail-prod`（[infra/lib/mail-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/mail-stack.ts)）で、本番にだけあります。
+本番には `yorisoi-guide.com` というドメインがあり、メールのアドレスを 2 つ持っています（console [ARCH-001](https://github.com/duwenji/yorisoi-console/blob/main/docs/design/architecture.md) A-25）。スタックは管理システムとは別の `YorisoiMail-prod`（[infra/lib/mail-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/mail-stack.ts)）で、本番にだけあります。
 
 | アドレス | 用途 | 返信 |
 |---|---|---|

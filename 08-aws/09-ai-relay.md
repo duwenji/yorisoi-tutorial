@@ -56,7 +56,7 @@ const stack = new RelayStack(app, `YorisoiAiRelay-${name}`, { /* … */ });
 
 API は、管理システム（[8-3](03-lambda-apigw.md)）の **HTTP API** ではなく **REST API** にしています。安くて速いのは HTTP API ですが、AWS WAF（送信元ごとの要求の数を制限する防火壁）を付けられるのは REST API だけだからです。キーのいらない入口なので、送信元ごとの制限を付けられることを優先しました。WAF は月に数ドルかかるので、本番だけに付けます。
 
-本番の WAF の **ウェブ ACL**（ルールをまとめたもの）は 1 つだけで、中継のスタックが作ります（[infra/lib/waf.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/waf.ts) の `sharedWebAcl`）。ウェブ ACL は 1 つにつき月 5 USD かかるので、スタジオの API（[8-12](12-studio.md)）と管理システムのユーザープール（[8-4](04-cognito.md)）も、同じものにつなぎます（platform の [ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) P-13）。
+本番の WAF の **ウェブ ACL**（ルールをまとめたもの）は 1 つだけで、中継のスタックが作ります（[infra/lib/waf.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/waf.ts) の `sharedWebAcl`）。ウェブ ACL は 1 つにつき月 5 USD かかるので、スタジオの API（[8-12](12-studio.md)）と管理システムのユーザープール（[8-4](04-cognito.md)）も、同じものにつなぎます（console [ARCH-001](https://github.com/duwenji/yorisoi-console/blob/main/docs/design/architecture.md) A-28）。
 
 ```ts
 ...hosts.map((h, i) => ({

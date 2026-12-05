@@ -138,9 +138,8 @@ android {
         targetSdk = 36
         versionCode = 9
         versionName = "1.5.2"
-        // … 運営の AI の中継の URL などの buildConfigField …
     }
-    // … signingConfigs・buildTypes（1-4 で見ます）…
+    // … signingConfigs・buildTypes（運営のサーバーの URL も。1-4 で見ます）…
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
