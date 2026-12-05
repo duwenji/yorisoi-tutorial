@@ -114,7 +114,14 @@ export function checkVerdict(payload: IntegrityPayload, expect: { packageName: s
 
 開発中のアプリは Play から入れたものではないので、判定が通りません。そこで開発用の中継は判定を求めず、その代わりに予算を小さくしています（[8-9](../08-aws/09-ai-relay.md)）。
 
-🚧 本番の中継（`https://relay.yorisoi-guide.com/`）は配備してあり、両アプリに Google Cloud のプロジェクトをつなぎ、判定を読み解くサービス アカウントの鍵も本番の中継（Secrets Manager）に入れてあります。ただ、今のリリース版はまだ開発用の中継を使っています（`AI_RELAY_URL` は開発用、`PLAY_CLOUD_PROJECT_NUMBER` は 0）。アプリの接続先を本番に切り替え、`PLAY_CLOUD_PROJECT_NUMBER` に本番のプロジェクトの番号を入れるのは、platform の [ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) の段 6 です。
+アプリは、ビルドの種類で中継を使い分けます（`app/build.gradle.kts` の `buildTypes`、platform API-AI-RELAY AR-1）。
+
+| ビルド | `AI_RELAY_URL` | `PLAY_CLOUD_PROJECT_NUMBER` |
+|---|---|---|
+| デバッグ版（Android Studio から動かすもの） | 開発用の中継 | `0`（判定を取りに行かない） |
+| リリース版（Play の内部テスト・クローズドテストを含む） | 本番の中継 `https://relay.yorisoi-guide.com/` | 本番の Google Cloud のプロジェクトの番号 |
+
+本番の中継は「Play が配った版（`PLAY_RECOGNIZED`）」と「本物の端末（`MEETS_DEVICE_INTEGRITY`）」の両方を求めます。手元で作ったリリース版をエミュレータに入れても、タイルや歌は本番から取れますが、運営の AI は断られます。本番の中継まで通して確かめるのは、Play から実機に入れた版です。
 
 ## 読み解ける回数の上限
 
@@ -130,6 +137,8 @@ Google に判定を読み解いてもらう `decodeIntegrityToken` には、Goog
 上限を超えると、Google が判定を読み解いてくれず、中継はセッションを作れません（`upstream_error`）。その散策者は、その間は運営の AI を使えず、アプリは AI を使えないときと同じ定型文で続けます。すでにセッションを持っている人には影響しません。
 
 気をつけるのは 1 分の上限です。朝などに多くの人が一斉にアプリを開くと、1 日の合計は少なくても 1 分 27 回に当たることがあります。使う端末が増えてきたら、Play Console から上限の引き上げを申請します（API-AI-RELAY 未決事項 No.1）。
+
+アプリの側にも決まりがあります。判定で断られた（`integrity_failed`）端末は、**その日のうちはセッションを作り直しません**（platform kit-llm の `RelayClient`）。作り直すたびに中継が読み解くので、判定に通らない端末（改造された端末や、Play 以外から入れたアプリ）が AI を呼ぶたびに作り直すと、数台だけで 1 分の上限を使い切り、正しい散策者までセッションを作れなくなるためです。
 
 ## 判定に頼りすぎない
 

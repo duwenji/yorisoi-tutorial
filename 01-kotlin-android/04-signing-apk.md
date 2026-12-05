@@ -61,8 +61,16 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "AI_RELAY_URL", "\"https://teevxbmiaj.execute-api.ap-northeast-1.amazonaws.com/api/\"")
+            // … タイル・スタジオの URL、Play Integrity のプロジェクト番号（0）…
+        }
         release {
-            isMinifyEnabled = false
+            buildConfigField("String", "AI_RELAY_URL", "\"https://relay.yorisoi-guide.com/\"")
+            // … タイル・スタジオの URL、Play Integrity のプロジェクト番号 …
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
     }
@@ -72,6 +80,8 @@ android {
 1. `keystore.properties` があれば読み込む（1-1 で見た `apply` と、ファイルを開いて必ず閉じる `use`）
 2. あれば、そこに書かれた鍵のファイル・パスワード・別名で `release` という署名の設定を作る
 3. リリースビルドにその設定を使う。`findByName` は、設定がなければ null を返すので、`keystore.properties` がなければ **署名なしの APK** ができる（ビルドは失敗しない）
+4. 運営のサーバーの URL を、ビルドの種類ごとに `buildConfigField` で決める。コードは `BuildConfig.AI_RELAY_URL` のように読む。デバッグ版は開発用、Play に出すリリース版は本番につながる（[10-5](../10-play/05-integrity.md)）
+5. リリースビルドは R8 でコードと資源を縮小する（`isMinifyEnabled`・`isShrinkResources`）。名前でクラスを探すライブラリが壊れないよう、消さないクラスを `proguard-rules.pro` に書く
 
 ### 秘密を Git に入れない
 

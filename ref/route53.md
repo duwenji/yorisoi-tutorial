@@ -45,7 +45,7 @@ nslookup -type=MX example.com 8.8.8.8
 
 | 場所 | 見どころ | 章 |
 |---|---|---|
-| 本番のドメイン `yorisoi-guide.com` | 本番を置くアカウントの Route 53 で登録。アプリに組み込む URL はすべてこのドメインにする（作り直しで URL が変わらないように、platform ADR-PRODUCTION P-3） | [8-7](../08-aws/07-sqs-ses-kms.md) |
+| 本番のドメイン `yorisoi-guide.com` | 本番を置くアカウントの Route 53 で登録。アプリに組み込む URL はすべてこのドメインにする（作り直しで URL が変わらないように、console ARCH-001 A-24） | [8-7](../08-aws/07-sqs-ses-kms.md) |
 | [infra/lib/mail-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/mail-stack.ts) | MX・SPF・DMARC と、SES が書く DKIM・MAIL FROM のレコード。ホストゾーンは ID で指す（`fromHostedZoneAttributes`） | [8-7](../08-aws/07-sqs-ses-kms.md) |
 
 ## よくある間違い
