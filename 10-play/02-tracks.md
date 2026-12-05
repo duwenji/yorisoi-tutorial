@@ -77,7 +77,7 @@ Play に出すものは、どのトラックでも Google の **審査** を通�
 
 ## テスターに入れてもらう
 
-テスターへの案内は、つまずきが多いところです（[release.md の「テスターへの案内」](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/docs/operations/release.md#テスターへの案内)）。
+テスターへの案内は、つまずきが多いところです（[release.md の「テスターへの案内」](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/docs/operations/release.md#テスターへの案内)）。テスターに渡す手順は [10-6](06-join-closed-test.md) にまとめてあります。
 
 | つまずき | 理由と対処 |
 |---|---|
