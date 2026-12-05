@@ -298,4 +298,4 @@ git status
 
 ---
 
-前: [10-5 Play Integrity](../10-play/05-integrity.md) ／ 次: [11-2 ブランチとプルリクエスト](02-pull-requests.md)
+前: [10-6 クローズドテストに参加する](../10-play/06-join-closed-test.md) ／ 次: [11-2 ブランチとプルリクエスト](02-pull-requests.md)
