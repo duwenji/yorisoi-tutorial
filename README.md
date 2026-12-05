@@ -142,7 +142,7 @@ flowchart LR
 | [10-3 Play Console の申告](10-play/03-console.md) | データ セーフティ（外に送れば「収集」）、フォアグラウンドサービスの申告、プライバシーポリシー、ストアの掲載情報、送る情報を変えたときの順番 |
 | [10-4 API で出す](10-play/04-api.md) | サービス アカウント、認証と認可の分担、JWT とアクセス トークン、編集（edit）にまとめて確かめてから確定、`tools/play.mjs`。JWT を手で作る |
 | [10-5 Play Integrity](10-play/05-integrity.md) | 本物のアプリかを確かめる、Standard request と `requestHash`、サーバーで読み解いて確かめる、開発用と本番、判定に頼りすぎない |
-| [10-6 クローズドテストに参加する](10-play/06-join-closed-test.md) | テスターのための手順。散策ガイドと CycleGuide の URL、テスターになって Play ストアのアプリで入れる、入らないときの確かめ方、14 日続けてほしいこと、抜け方 |
+| [10-6 クローズドテストに参加する](10-play/06-join-closed-test.md) | テスターのための手順。Google グループ yorisoi-guide@googlegroups.com に入る、使う 3 つのページ（グループ・テスト参加・ストア）、テスターになって Play ストアのアプリで入れる、入らないときの確かめ方、14 日続けてほしいこと、抜け方 |
 
 ### 第 11 部 GitHub で開発を回す ✅
 
