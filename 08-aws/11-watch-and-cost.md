@@ -248,12 +248,12 @@ EOF
   証跡   すべてのリージョン
   予算   {'Amount': 60, 'Unit': 'USD'}
   予算   {'Amount': 80, 'Unit': 'USD'}
-  ルール GuardDuty found something of medium severity or above (platform ADR-PR
-  ルール IAM Access Analyzer found access from outside the account (platform AD
+  ルール GuardDuty found something of medium severity or above (ARCH-001 A-26)
+  ルール IAM Access Analyzer found access from outside the account (ARCH-001 A-26)
 == YorisoiAccountGuard-UsEast1
   宛先   email
   ルール The root user signed in or made a call (ARCH-001 A-26)
-  ルール IAM was changed outside a CDK deployment (platform ADR-PRODUCTION P-15
+  ルール IAM was changed outside a CDK deployment (ARCH-001 A-26)
 == YorisoiAiRelay-dev
   ログ   RelayLogs019433A2 14
   宛先   email
