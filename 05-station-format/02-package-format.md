@@ -115,6 +115,8 @@ data class StationManifest(
 |---|---|
 | `talk.level` | `quiet`・`normal`・`chatty` の 3 つだけ |
 | `guide.length` | `short`・`normal`・`long` の 3 つだけ |
+| `guide.refs` | 運営の参考の文章（Wikipedia・自治体の一覧）を使うか、の真偽だけ（[4-3](../04-outside/03-ai.md)） |
+| `narrator.styles` | アプリ利用者が選べる語り手の型。`humor`・`scholar`・`gentle` の 3 つから（型の言い回しはプラットフォームの `common/styles/` にあり、チャンネルは書けない） |
 | `mood.sound` | `auto`・`rain`・`waves`… の 7 つだけ |
 | `spots.prefer`・`skip` | 決まった 27 種類のスポットの名前だけ |
 | `calendar.prefer`・`skip` | 決まった 10 種類の暦（`sekki`（二十四節気）・`kou`（七十二候）・`zassetsu`（雑節）・`holiday`（祝日）など）だけ |
