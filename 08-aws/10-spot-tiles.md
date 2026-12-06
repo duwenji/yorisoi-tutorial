@@ -140,6 +140,7 @@ const securityGroup = new ec2.SecurityGroup(this, 'BatchSecurityGroup', { vpc, d
 ```ts
 new scheduler.Schedule(this, 'Weekly', {
   description: 'Make the spot tiles from the week’s OpenStreetMap (API-SPOT-TILES S-5)',
+  enabled: config.scheduled,
   schedule: scheduler.ScheduleExpression.cron({ minute: '0', hour: config.schedule.hour, weekDay: config.schedule.weekDay, timeZone: TimeZone.ASIA_TOKYO }),
   target: new schedulerTargets.EcsRunFargateTask(cluster, {
     taskDefinition: task,
@@ -158,6 +159,8 @@ new scheduler.Schedule(this, 'Weekly', {
 | 動かすもの | Lambda（`LambdaInvoke`） | Fargate のタスク（`EcsRunFargateTask`）。網とセキュリティグループも渡す |
 
 cron の時刻は、何も書かなければ UTC です。`timeZone` を書けば、日本時間のまま書けます。水曜 3:00 なのは、Geofabrik のその日の抽出が出そろったあとだからです（`tiles-config.ts` のコメント）。
+
+`enabled: config.scheduled` は、開発用ではスケジュールを無効にして置くためです。開発用はアプリを試すときだけ手でタスクを動かし（`aws ecs run-task`）、データも関東の抽出だけにして、時間と費用を減らしています（console ARCH-001 A-30、`tiles-config.ts` の `scheduled`・`extract`・`prefectures`）。
 
 ## バッチがすること
 
@@ -255,6 +258,16 @@ flowchart LR
 郵便番号データは月に 1 回ほど更新され、取れない週もありえます。バッチは取れた zip と作った読みを `_state/places/` に残し、取れなかった週は前の週のものを使います。
 
 Python のファイルを足したら、Docker イメージに入れるファイルの一覧（`Dockerfile` の `COPY`）にも足します。CI はイメージを作らないので、書き忘れると配備してから `ModuleNotFoundError` で止まります。`tiles/test/test_image.py` が、バッチが読み込むモジュールがすべて `COPY` にあるかを確かめています。
+
+### 参考の文章を足す
+
+AI がスポットや町の由来・歴史を話せるよう、バッチは `refs` の層（`v1/refs/<geohash>.json`）も作ります（[platform API-SPOT-TILES](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-SPOT-TILES.md) ST-15、REQ-SPOT-REFERENCES・REQ-RICH-TALK）。
+
+- **Wikipedia**（[tiles/wikipedia.py](https://github.com/duwenji/yorisoi-console/blob/main/tiles/wikipedia.py)）: スポットと町・川・街道に結び付いた日本語版の記事から、冒頭の要約（`summary`）、「歴史」「由緒」などの節（`history`）、「伝承」「伝説」の節（`legend`）を切り出す。前の週と版（`revid`）が同じ記事は取り直さない
+- **自治体の一覧**（[tiles/municipal.py](https://github.com/duwenji/yorisoi-console/blob/main/tiles/municipal.py)）: 催しと同じカタログから、観光施設一覧・文化財一覧を取り、200 m 以内の同じ名前のスポット 1 つに説明を結び付ける
+- **町・川・街道**（[tiles/refs.py](https://github.com/duwenji/yorisoi-console/blob/main/tiles/refs.py)）: OSM の町（`place`）・川・街道のうち記事のあるものを `areas` に入れる。タイルは 5 km 四方ほどあるので、どこの町かが分かるよう、町は代表点、川と街道は線を約 200 m ごとに間引いた点（`points`）を一緒に書く。アプリはこの点で、近くの町・川だけを選ぶ（[3-4](../03-walk/04-maybe-talk.md)）
+
+Wikipedia の文は CC BY-SA 4.0 なので、タイルには記事名・URL・ライセンスを一緒に入れ、アプリが発言の下に出典として出します。
 
 ### 準備役のためのファイル
 
