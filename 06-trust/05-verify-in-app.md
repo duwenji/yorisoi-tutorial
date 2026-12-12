@@ -211,11 +211,11 @@ when {
         store.deletePackage(c.sha256)
         // … 端末の一覧から外し、理由を知らせる …
     }
-    listed != null && listed.version > c.version && unmetered -> runCatching { download(providerId, listed, c, list, unmetered) }
+    listed != null && listed.version > c.version -> runCatching { download(providerId, listed, c, list, unmetered) }
 }
 ```
 
-`revoked` に載ったチャンネルはパッケージを消し、理由を知らせます。新しい版が出ていれば、Wi-Fi のとき（`unmetered`）に取得します。
+`revoked` に載ったチャンネルはパッケージを消し、理由を知らせます。新しい版が出ていれば取得します。旅行で来た人は Wi-Fi のない場所で使うことが多いので、モバイル通信でも取ります（MATERIALS D-57）。
 
 ## パッケージの確認
 
@@ -236,7 +236,7 @@ store.writePackage(entry.pkg.sha256, bytes)
 fetchMaterials(providerId, list, check.station, entry.publisher, unmetered)
 ```
 
-1. **大きさの上限つきで取得する**: リストに書かれた大きさ（と 2MB）を超えたら途中で打ち切る。巨大なファイルで端末を埋められないように
+1. **大きさの上限つきで取得する**: リストに書かれた大きさ（とチャンネルの上限 2MB）を超えたら途中で打ち切る。巨大なファイルで端末を埋められないように
 2. **大きさと SHA-256 をリストと比べる**: [6-1](01-why-signatures.md) の「署名つきのリストのハッシュがパッケージを守る」がここです
 3. **中身を確かめる**（`StationValidator.checkArchive`）: パッケージの形式（API-CHANNEL-PACKAGE）と、**チャンネル提供者の署名**。`mediaStage` はこのアプリが出せる素材の段、`Strictness.APP` はアプリとしての読み方（[5-2](../05-station-format/02-package-format.md)）。`ListedAs` にはリストに載った `activities`・`genres`・`requires` も入っていて、パッケージの値と一致するかも確かめる（API-CHANNEL-LIST P-19）
 4. **このアプリで使えるかを、パッケージの値でもう一度判定する**（`Compatibility.reasons`、[5-2](../05-station-format/02-package-format.md)）: リストの値では分からない、知らない制限の項目があるかもしれないため
@@ -260,12 +260,28 @@ fetchMaterials(providerId, list, check.station, entry.publisher, unmetered)
 リストには、チャンネルのほかに **素材集**（`collections`、API-CHANNEL-LIST）も載っています。`ProviderDocuments` は、それを `ListedCollection` として読みます（素材集の ID・版・素材提供者・使ってよいチャンネル提供者 `grants`・パッケージの URL と SHA-256 など）。素材集のパッケージを取るときも、チャンネルとまったく同じ順で確かめます（`ChannelSync.fetchCollection`）。
 
 ```kotlin
-val bytes = http.get(checkedUrl(listed.pkg.url), minOf(listed.pkg.size, ProviderDocuments.MAX_PACKAGE_BYTES))
-if (bytes.size != listed.pkg.size || sha256(bytes) != listed.pkg.sha256) throw IOException("hash_mismatch")
-val listedAs = CollectionListedAs(listed.id, listed.version, listed.producer, list.formerProducerIds(listed.producer))
-if (CollectionValidator.checkArchive(bytes, listedAs, verifier, Strictness.APP) !is CollectionCheck.Ok) throw IOException("collection_invalid")
-store.writeCollection(listed.pkg.sha256, bytes)
+val size = listed.pkg.size.toLong()
+if (size > ProviderDocuments.MAX_COLLECTION_PACKAGE_BYTES) throw IOException("${listed.id} is too large")
+ensureSpace(size)
+val tmp = store.newCollectionTemp()
+try {
+    http.download(checkedUrl(listed.pkg.url), size, tmp)
+    if (tmp.length() != size || sha256(tmp) != listed.pkg.sha256) throw IOException("hash_mismatch")
+    val listedAs = CollectionListedAs(listed.id, listed.version, listed.producer, list.formerProducerIds(listed.producer))
+    val (check, files) = CollectionValidator.checkFile(tmp, listedAs, verifier, Strictness.APP)
+    files?.close()
+    if (check !is CollectionCheck.Ok) throw IOException("collection_invalid")
+    store.keepCollection(tmp, listed.pkg.sha256)
+} finally {
+    tmp.delete()
+}
 ```
+
+チャンネルと違うのは、素材集が大きい（20MB まで）ことへの備えです（MATERIALS D-58）。
+
+- **メモリに読み込まず、ファイルに書きながら取る**（`http.download`）。確かめも ZIP をファイルのまま開いて、1 ファイルずつ読む（`checkFile`）
+- **確かめてから置き場所に移す**（`keepCollection`）。途中で止まった取得は一時ファイルのまま残らず、次の取得で取り直す
+- **端末の空きを確かめる**（`ensureSpace`）。取る大きさの 2 倍の空きがなければ取らず、チャンネルの知らせで伝える
 
 運営の署名（リスト）が「審査に通った」ことを、素材提供者の署名（素材集の `signature.json`）が「だれが作ったか」を示す、という役割分担もチャンネルと同じです。素材集の取り下げはチャンネルとは別の欄（`revokedCollections`）に載り、取り下げられた素材集は「出せない」として次の候補に進みます。チャンネルそのものは止まりません（MATERIALS D-12）。
 
