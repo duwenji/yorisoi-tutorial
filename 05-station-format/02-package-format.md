@@ -260,7 +260,7 @@ if (HEADING_PATTERN.containsMatchIn(text)) reject(RejectCode.FORBIDDEN_TEXT, "${
 | 項目 | 何を決めるか |
 |---|---|
 | `resources` | パッケージに同梱する素材。ファイルは `resources/` に置く |
-| `collections` | 使う第三者の素材集（素材提供者が作り、別に審査されたもの）を、ID と最低の版で宣言する（5 個まで）。`as` は、きっかけの中で使う別名 |
+| `collections` | 使う第三者の素材集（素材提供者が作り、別に審査されたもの）を、ID と最低の版で宣言する（10 個まで）。`as` は、きっかけの中で使う別名 |
 | `selectors` | 素材集を名指しせず、「寺社の写真」のような基準（種類・タグ）で素材を集める |
 | `cues` | **いつ**（`trigger`: スポット・地点・出来事）、**どの見せ方で**（`as`: 読み上げ・カード・通知・解説の画面…）、**どの素材を**（`source`: 候補を前から順に）出すか |
 
@@ -400,7 +400,7 @@ private fun checkPath(name: String) {
 }
 ```
 
-`..`、`/` で始まるパス（絶対パス）、バックスラッシュ（Windows の区切り）、`:`（`C:` のようなドライブ）、空の区切りを全部拒みます。そもそも散策ガイドは展開したファイルを **ディスクに書かず、メモリに持つだけ**（`MemoryStationFiles`）なので二重の備えです。
+`..`、`/` で始まるパス（絶対パス）、バックスラッシュ（Windows の区切り）、`:`（`C:` のようなドライブ）、空の区切りを全部拒みます。そもそも散策ガイドは展開したファイルを **ディスクに書かない**（チャンネルはメモリに持つだけの `MemoryStationFiles`、素材集は ZIP のまま 1 ファイルずつ読む `ZipStationFiles`）ので二重の備えです。
 
 ### 危険 2: 展開すると巨大になる ZIP（Zip Bomb）
 
@@ -413,14 +413,14 @@ ZIP は圧縮されているので、数 KB の ZIP が、展開すると何 GB 
  * beyond the limit is cut off rather than unpacked.
  */
 object PackageArchive {
-    fun open(zip: ByteArray): StationFiles {
+    fun open(zip: ByteArray, maxBytes: Int = StationValidator.MAX_TOTAL_BYTES): StationFiles {
         // …
         while (true) {
             val n = input.read(buffer)
             if (n < 0) break
             total += n
-            if (total > StationValidator.MAX_TOTAL_BYTES) {
-                throw ArchiveException("more than ${StationValidator.MAX_TOTAL_BYTES} bytes unpacked")
+            if (total > maxBytes) {
+                throw ArchiveException("more than $maxBytes bytes unpacked")
             }
             out.write(buffer, 0, n)
         }
@@ -429,7 +429,9 @@ object PackageArchive {
 }
 ```
 
-ZIP の中に書かれた「展開後の大きさ」は信用せず（いくらでも嘘を書けるため）、**実際に展開しながら数え**、2MB を超えた時点で打ち切ります（コメント: "cut off rather than unpacked"）。ファイルの数も 100 個までです。
+ZIP の中に書かれた「展開後の大きさ」は信用せず（いくらでも嘘を書けるため）、**実際に展開しながら数え**、上限を超えた時点で打ち切ります（コメント: "cut off rather than unpacked"）。上限はチャンネルが 2MB、素材集が 20MB（`maxBytes`）で、ファイルの数はどちらも 2,100 個までです（MATERIALS D-56）。
+
+素材集は大きいので、端末では `openFile` で ZIP をファイルのまま開き、要るファイルだけをそのつど読みます（`ZipStationFiles`、MATERIALS D-58）。ファイルの目次（セントラル ディレクトリ）に書かれた大きさで合計を数え、読むときもその大きさで打ち切ります。
 
 [4-1](../04-outside/01-http-json.md) の「大きさの上限つきで取得する」、[6-7](../06-trust/07-hands-on.md) の準拠テストの `fetchLimited` と同じく、**外から来るものは、全部受け取る前に大きさを数えて打ち切る** のが基本です。
 
