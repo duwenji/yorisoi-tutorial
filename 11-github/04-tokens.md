@@ -55,7 +55,7 @@ sequenceDiagram
 
 ### permissions で絞る
 
-4 つのリポジトリは、どれもリポジトリの設定で、`GITHUB_TOKEN` の既定の権限を **読み取りだけ**（Read repository contents and packages permissions）にしています。
+ワークフローのある 5 つのリポジトリは、どれもリポジトリの設定で、`GITHUB_TOKEN` の既定の権限を **読み取りだけ**（Read repository contents and packages permissions）にしています。
 
 ```sh
 gh api repos/duwenji/yorisoi-platform/actions/permissions/workflow --jq .default_workflow_permissions
@@ -132,7 +132,7 @@ gh api users/duwenji/packages?package_type=maven
 
 ## 強い鍵をシークレットに預けない設計
 
-4 つのリポジトリの CI が持っている権限は、`GITHUB_TOKEN` の「読む」と、公開のときの「パッケージを書く」と、console の `PACKAGES_TOKEN` の「パッケージを読む」だけです。`PACKAGES_TOKEN` は漏れても、読めるのはパッケージ（コアとプロンプト・パック）だけです。強い力を持つ鍵は、どれも CI の外にあります。
+5 つのリポジトリの CI が持っている権限は、`GITHUB_TOKEN` の「読む」と、公開のときの「パッケージを書く」と、console の `PACKAGES_TOKEN` の「パッケージを読む」だけです。`PACKAGES_TOKEN` は漏れても、読めるのはパッケージ（コアとプロンプト・パック）だけです。強い力を持つ鍵は、どれも CI の外にあります。
 
 | 強い力を持つもの | どこにあるか | CI に置かない理由 | 章 |
 |---|---|---|---|
