@@ -16,7 +16,7 @@
 
 - 画面の配色（夜は暗く、雨は青く、夕方は暖かく…）
 - 文字の書体（寺社や史跡の近くでは明朝体）
-- 散策中のカードの上の絵（[2-1](01-compose-basics.md) の `SceneHeader`）
+- 散策中のカードの上の絵（[2-1](01-compose-basics.md) の `MoodSceneHeader`）
 - 話しかけの口調（AI への指示に雰囲気を入れる。第 4 部）
 
 ```mermaid
@@ -49,19 +49,29 @@ MaterialTheme(colorScheme = …, typography = …) {
 |---|---|---|
 | `primary` | いちばん目立たせる色 | ボタンなど |
 | `onPrimary` | `primary` の上に載せる文字の色 | ボタンの文字 |
-| `primaryContainer` | `primary` を薄くした、カードなどの背景 | 話しかけのカードの背景 |
-| `onPrimaryContainer` | その上の文字の色 | カードの文字 |
-| `background`・`surface` | 画面の背景 | — |
+| `primaryContainer` | `primary` を薄くした、小さな部品の背景 | チャンネルの印の丸・地図の向きのボタン（押したとき） |
+| `onPrimaryContainer` | その上の文字の色 | — |
+| `background`・`surface` | 画面やカードの背景 | 話しかけのカードの背景 |
+| `onSurface`・`onSurfaceVariant` | その上の文字の色（`Variant` は控えめな色） | カードの文字・時刻 |
 
-部品は、具体的な色（「緑」）ではなく **役割の名前** で色を指定します。2-1 の `CompanionCard`:
+部品は、具体的な色（「緑」）ではなく **役割の名前** で色を指定します。2-1 で見た `kit-ui` の共通のカード（[CompanionCard.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-ui/src/main/java/io/github/duwenji/yorisoi/kit/ui/CompanionCard.kt)）:
 
 ```kotlin
-Surface(color = MaterialTheme.colorScheme.primaryContainer, /* … */) {
-    Text(line.text, color = MaterialTheme.colorScheme.onPrimaryContainer, /* … */)
+val faint = MaterialTheme.colorScheme.onSurfaceVariant
+Surface(
+    shape = RoundedCornerShape(20.dp),
+    color = MaterialTheme.colorScheme.surface.copy(alpha = OVER_MAP_ALPHA),
+    shadowElevation = 2.dp,
+    /* … */
+) {
+    /* 時刻は Text(…, color = faint)、話した文は色を書かない Text */
 }
 ```
 
-だから、テーマの `primaryContainer` を変えるだけで、カードの色が変わります。カードのコードには一切手を入れずに、です。「`on◯◯`」の色を必ず組で決めておくので、背景を変えても文字が読めなくなりません。
+- カードの背景は `surface`。地図の上に重ねるので、`copy(alpha = OVER_MAP_ALPHA)`（0.85）で少し透かしています
+- 話した文の `Text` は色を書いていません。`Surface` の中の文字は、ふつう背景の役割に組になる色（ここでは `onSurface`）になります
+
+だから、テーマの `surface` を変えるだけで、カードの色が変わります。カードのコードには一切手を入れずに、です。「`on◯◯`」の色を必ず組で決めておくので、背景を変えても文字が読めなくなりません。
 
 ### 文字の決まり（Typography）
 
@@ -79,10 +89,10 @@ fun MoodTheme(mood: Mood?, systemDark: Boolean, content: @Composable () -> Unit)
 }
 ```
 
-`MainActivity` は画面全体を `MoodTheme` で包んでいます（[1-3](../01-kotlin-android/03-android-components.md)）。
+`kit-walk` の `WalkActivity` は画面全体を `MoodTheme` で包んでいます（[1-3](../01-kotlin-android/03-android-components.md)）。
 
 ```kotlin
-MoodTheme(mood.takeIf { settings.moodEnabled }, systemDark = isSystemInDarkTheme()) { /* 4 つの画面 */ }
+MoodTheme(mood.takeIf { settings.moodEnabled }, systemDark = isSystemInDarkTheme()) { /* 6 つの画面 */ }
 ```
 
 - 設定で雰囲気をオフにしていれば `mood` は null（`takeIf` は条件が成り立たなければ null を返す）。そのときは、よりそいのどのアプリにも共通の緑（`kit-ui` の `yorisoiColorScheme`）を使う。CycleGuide は雰囲気を使わず、同じ緑を `YorisoiTheme` で使う
@@ -116,7 +126,7 @@ private val Evening = Palette(Color(0xFFA8521C), Color(0xFFFFDCC7), Color(0xFF36
 private val EveningDark = Palette(Color(0xFFFFB68A), Color(0xFF4A2610), Color(0xFFFFDCC7), Color(0xFF19120D), dark = true)
 ```
 
-`Color(0xFFA8521C)` の `0xFF` は不透明度（`FF` = 不透明）、続く 6 桁が赤・緑・青です。
+`Color(0xFFA8521C)` の `0xFF` は不透明度（`FF` = 不透明）、続く 6 桁が赤・緑・青です。4 つの色は順に `primary`・`container`・`onContainer`・`background` で、`toScheme()` が Material3 の役割に割り当てます（`container` は `primaryContainer` に、`background` は `background` と `surface` の両方に）。
 
 ### 場所で書体を変える
 
@@ -150,6 +160,7 @@ private fun ColorScheme.animated(): ColorScheme {
         primary = primary.fade(),
         primaryContainer = primaryContainer.fade(),
         background = background.fade(),
+        surface = surface.fade(),
         // … ほかの色も …
     )
 }
@@ -224,6 +235,7 @@ private fun DrawScope.drawScene(mood: Mood) {
 ```kotlin
 class MoodSource(spots: SpotRepository, weather: StateFlow<Weather?>, scope: CoroutineScope) {
     private val smoother = PlaceSmoother()
+    private val daily = DailySun()
 
     /** Time of day moves on even when nothing else changes. */
     private val clock = flow {
@@ -239,7 +251,9 @@ class MoodSource(spots: SpotRepository, weather: StateFlow<Weather?>, scope: Cor
         } else {
             smoother.current
         }
-        Mood.at(Calendar.getInstance().apply { timeInMillis = now }, Sky.of(w?.code), place)
+        val at = Instant.ofEpochMilli(now)
+        val sun = location?.let { runCatching { daily.at(at, it.latitude, it.longitude) }.getOrNull() }
+        Mood.at(at, sun, Sky.of(w?.code), place)
     }.stateIn(scope, SharingStarted.Eagerly, Mood.at(Calendar.getInstance()))
 }
 ```
@@ -247,6 +261,7 @@ class MoodSource(spots: SpotRepository, weather: StateFlow<Weather?>, scope: Cor
 [2-2](02-state-viewmodel.md) で学んだ `combine` と `stateIn` です。
 
 - **時計**: 何も動かなくても時間帯は変わるので、1 分ごとに時刻を流す `flow` を自分で作り、組み合わせに入れています（2-1 の `produceState` と同じ発想）
+- **日の出・日の入り**: 現在地の緯度・経度から、その日の日の出・日の入りの時刻を計算します（`DailySun`）。時間帯（`TimeOfDay`）は時計の時刻だけでなく、この時刻で区切ります。朝は日の出から 3 時間（遅くとも 10 時）まで、夕方は日の入りの 90 分前から暗くなるまで、23 時から夜明けまでは深夜（`LATE_NIGHT`）です。まだ現在地がないときは時計だけで決めます
 - **場所**: 近くのスポットの種類と距離から、今いる場所の種類を推測する（`PlaceGuess`）
 - **天気**: 天気の予報の番号から空の様子を決める（`Sky.of`）
 
@@ -289,11 +304,11 @@ private fun CompanionCardAutumnEveningDark() {
 }
 ```
 
-カードの背景が、薄い橙（`Evening` の `container`）から暗い茶（`EveningDark` の `container`）に変わるはずです。`CompanionCard` のコードは同じまま、テーマだけで色が変わることを確かめてください。
+カードの背景が、ほぼ白のクリーム色（`Evening` の 4 つ目の色 `FFF8F3`）から、黒に近い茶（`EveningDark` の 4 つ目の色 `19120D`）に変わるはずです。文字の色も、読めるように明るい色に変わります。`CompanionCard` のコードは同じまま、テーマだけで色が変わることを確かめてください。
 
 ### 2. 夕方の色を変える
 
-[MoodTheme.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-mood/src/main/java/io/github/duwenji/yorisoi/kit/mood/MoodTheme.kt) の `Evening` の 2 つ目の色（`container`）を、たとえば `Color(0xFFE0F0FF)`（薄い水色）に変えて、プレビューを更新します。夕方のカードの背景が変わります。
+[MoodTheme.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-mood/src/main/java/io/github/duwenji/yorisoi/kit/mood/MoodTheme.kt) の `Evening` の 4 つ目の色（`background`。`surface` にも使われる）を、たとえば `Color(0xFFE0F0FF)`（薄い水色）に変えて、プレビューを更新します。夕方のカードの背景が変わります。2 つ目の色（`container`）を変えても、カードの背景は変わりません。カードが使っている役割は `surface` だからです。
 
 `MoodTheme.kt` はアプリではなく yorisoi-platform（`kit-mood`）にあります。アプリはふつう、公開された `kit-mood` を使うので、手元で直しただけではプレビューに出ません。直したソースをアプリに使わせるには、`~/.gradle/gradle.properties` に次の 1 行を足し、Android Studio で「Sync Now」を押します（[1-2](../01-kotlin-android/02-gradle.md) の composite build）。
 
@@ -330,7 +345,7 @@ git status
 ## つまずきやすいところ
 
 - **部品に色を直接書かない**: `Color(0xFF…)` を部品に書くと、テーマを変えても色が変わらず、ダークモードで文字が読めなくなったりします。`MaterialTheme.colorScheme.◯◯` を使います
-- **背景と文字の色は組で決める**: `primaryContainer` を変えたら `onPrimaryContainer` も合わせます
+- **背景と文字の色は組で決める**: `surface` を変えたら `onSurface` も、`primaryContainer` を変えたら `onPrimaryContainer` も合わせます
 - **入力の揺れをそのまま画面に出さない**: GPS の揺れのような細かい変化は、`PlaceSmoother` のようにならしてから使います
 
 ## 確認問題
@@ -338,7 +353,7 @@ git status
 <details>
 <summary>問 1. CompanionCard のコードを変えずに、カードの背景の色が雰囲気で変わるのはなぜですか。</summary>
 
-CompanionCard は具体的な色ではなく、`MaterialTheme.colorScheme.primaryContainer` という役割の名前で色を指定しているからです。`MoodTheme` が雰囲気に合わせてその役割の色を変えると、カードの色も変わります。
+CompanionCard は具体的な色ではなく、`MaterialTheme.colorScheme.surface` という役割の名前で色を指定しているからです。`MoodTheme` が雰囲気に合わせてその役割の色を変えると、カードの色も変わります。
 
 </details>
 

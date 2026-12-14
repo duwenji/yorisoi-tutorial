@@ -50,7 +50,7 @@ fun WalkStatus(minutes: Int?) {
 
 ```mermaid
 flowchart TB
-    MA["MainActivity.setContent"] --> MT["MoodTheme（色と文字の決まり）"]
+    MA["WalkActivity.setContent"] --> MT["MoodTheme（色と文字の決まり）"]
     MT --> MS["MainScreen"]
     MS --> SC["BottomSheetScaffold（上のバーと、下から引き上げるシートの枠）"]
     SC --> TOP["MainTopBar（上のバー）"]
@@ -58,7 +58,8 @@ flowchart TB
     SC --> MAP["SpotMap（地図。画面いっぱい）"]
     SC --> CC["CompanionCard（地図の上に浮かぶ話しかけのカード）"]
     SC --> SHEET["SpotSheet（近くのスポットと、散策のボタン）"]
-    CC --> SH["SceneHeader（雰囲気の絵）"]
+    CC --> UI["kit-ui の CompanionCard（共通のカード）"]
+    UI --> SH["MoodSceneHeader（雰囲気の絵）"]
 ```
 
 ### 再コンポーズ
@@ -72,7 +73,14 @@ Compose は、Composable が読んでいるデータが変わると、その Com
 
 ## CompanionCard を読む
 
-散策中、地図の上に浮かぶ「話しかけのカード」が [CompanionCard.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-ui/src/main/java/io/github/duwenji/yorisoi/kit/ui/CompanionCard.kt) です。150 行ほどの中に、この章の要素が全部入っています。
+散策中、地図の上に浮かぶ「話しかけのカード」は、2 つの層でできています。
+
+| 層 | ファイル | 受け持つこと |
+|---|---|---|
+| 散策のカード | kit-walk の [ui/CompanionCard.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/ui/CompanionCard.kt) | 散歩の数字と話した内容（`LiveWalk`・`Utterance`）を、表示の形に直す。チャンネルの画像・「詳しく見る」など、散策だけのもの |
+| 共通のカード | kit-ui の [CompanionCard.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-ui/src/main/java/io/github/duwenji/yorisoi/kit/ui/CompanionCard.kt) | カードの見た目。CycleGuide の走行中のカードと同じ部品 |
+
+まず、散策のカードです。
 
 ```kotlin
 @Composable
@@ -83,41 +91,93 @@ fun CompanionCard(
     onOpen: (CueDetail) -> Unit = {},
     onReplay: (Utterance) -> Unit = {},
     onDismiss: (() -> Unit)? = null,
+    studioActions: @Composable (Reading) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
     val now by produceState(System.currentTimeMillis(), live) {
         while (live != null) {
             value = System.currentTimeMillis()
             delay(15_000)
         }
     }
-    val timeFormat = SimpleDateFormat("H:mm", Locale.JAPAN)
-
     val status = if (live != null) {
-        "散策中　${WalkCompanion.minutes(now - live.startedAt)}分・" +
-            "${WalkCompanion.km(live.distanceM)}km・案内${live.spotCount}か所"
+        stringResource(R.string.card_walking, WalkCompanion.minutes(now - live.startedAt), WalkCompanion.km(live.distanceM), live.spotCount)
     } else {
-        "散策の振り返り"
+        stringResource(R.string.card_review)
     }
+    SharedCompanionCard(
+        status = status,
+        lines = lines.map { u -> CardLine(u.at, u.text, u.spotName, /* … 出典 … */) },
+        modifier = modifier,
+        header = scene?.let { { MoodSceneHeader(it, status) } },
+        waiting = stringResource(R.string.card_waiting),
+        onReplay = { onReplay(lines.first()) },
+        onDismiss = onDismiss.takeIf { live == null },
+        media = { i ->
+            lines[i].image?.let { image ->
+                MaterialImage(image, /* … */)
+                MaterialCredit(image, /* … */)
+            }
+        },
+        actions = { i, expanded ->
+            lines[i].detail?.let { detail -> TextButton(onClick = { onOpen(detail) }) { Text(stringResource(R.string.card_more)) } }
+            // … 開いたときだけ: 問題を知らせる・スタジオの操作 …
+        },
+    )
+}
+```
 
+`SharedCompanionCard` は、kit-ui の `CompanionCard` を別の名前で読み込んだものです（`import io.github.duwenji.yorisoi.kit.ui.CompanionCard as SharedCompanionCard`）。名前が同じ関数を、別の名前で呼び分けています。`R.string.card_walking` は「散策中　%1$s分・%2$skm・案内%3$sか所」のような文字列の資源で、4 つの言語の版があります。
+
+### 引数がデータ、本体が見た目
+
+散策のカードは、散歩の数字（`live`）、話した内容（`lines`）、雰囲気（`scene`）を **引数で受け取るだけ** です。どこからデータを取ってくるかは知りません。取ってくるのは呼ぶ側（`MainScreen`、その元は ViewModel）の仕事です（[2-2](02-state-viewmodel.md)）。
+
+`onOpen`・`onReplay`・`onDismiss` は、データではなく **操作** を受け取る引数です。チャンネルが出した素材（画像つきの発言など、[0-1](../00-overview/01-what-we-build.md)）に「詳しく見る」があるとき、押されたら `onOpen(detail)` を呼ぶだけで、解説の画面をどう開くかは知りません。`MainScreen` が `onOpen = viewModel::openCue` を渡しています。「もう一度聞く」（`onReplay`）、散歩のあとの振り返りを閉じる（`onDismiss`）も同じです。`onDismiss` は null を許す型で、散策中（`live` があるとき）は `takeIf` で `null` にして閉じるボタンを出しません。「データは引数で下へ、操作はラムダで上へ」という形は、2-2 でもう一度見ます。既定値があるので、プレビューやハンズオンでは省けます。
+
+最後の `modifier: Modifier = Modifier` は、Compose の部品の決まった形です。**どこに、どんな余白で置くかは呼ぶ側が決める** ので、部品は受け取った `modifier` を自分のいちばん外側に付けます。`MainScreen` は `modifier = Modifier.padding(horizontal = 12.dp)` を渡して、地図の上に左右の余白を空けて浮かべています。
+
+だから、引数を変えれば、どんな場面のカードでも描けます。ハンズオンでは、これを使って 4 つの場面のカードを並べて表示します。
+
+### 見た目は共通のカードに: Composable を引数で渡す
+
+kit-ui の共通のカードは、散歩も走行も知りません。受け取るのは、状態の文字（`status`）と、表示の形に直した発言（`CardLine`）です。
+
+```kotlin
+@Composable
+fun CompanionCard(
+    status: String,
+    lines: List<CardLine>,
+    modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null,
+    waiting: String = localized("動きはじめたら話しかけますね", /* 英・中・韓 */),
+    onReplay: ((CardLine) -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null,
+    // …
+    above: @Composable (Int) -> Unit = {},
+    media: @Composable (Int) -> Unit = {},
+    actions: @Composable (Int, Boolean) -> Unit = { _, _ -> },
+) {
+    var opened by rememberSaveable { mutableStateOf(false) }
+    // …
     Surface(
         shape = RoundedCornerShape(20.dp),
-        shadowElevation = 4.dp,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = OVER_MAP_ALPHA),
+        shadowElevation = 2.dp,
         modifier = modifier.fillMaxWidth().animateContentSize(),
     ) {
         Column {
-            if (scene != null) SceneHeader(scene, status)
+            header?.invoke()
             // Opened, the earlier lines scroll inside the card so the map stays in view.
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()) /* …余白… */) {
-                // … 状態の文字と、振り返りを閉じるボタン（scene がないとき）…
+                // … 状態の文字と、振り返りを閉じるボタン（header がないとき）…
                 val shown = if (expanded) lines.take(6) else lines.take(1)
                 if (shown.isEmpty()) {
-                    Text("歩きはじめたら話しかけますね", style = MaterialTheme.typography.bodyMedium)
+                    Text(waiting, style = MaterialTheme.typography.bodyMedium)
                 }
-                shown.forEach { line ->
-                    Spacer(Modifier.height(6.dp))
+                shown.forEachIndexed { i, line ->
                     Text(/* 時刻とスポット名 */)
+                    above(i)
                     if (line.text.isNotBlank()) {
                         Text(
                             line.text,
@@ -126,39 +186,31 @@ fun CompanionCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    line.image?.let { image ->
-                        Spacer(Modifier.height(4.dp))
-                        MaterialImage(/* チャンネルの素材の画像 */)
-                    }
-                    // … 画像やテキストの出典（MaterialCredit）…
-                    line.detail?.let { detail -> TextButton(onClick = { onOpen(detail) }) { Text("詳しく見る") } }
+                    if (interactive) media(i)
+                    // … 出典 …
+                    if (interactive) actions(i, expanded)
                 }
             }
-            // …「もう一度聞く」（onReplay）と「これまでの話」（expanded を切り替える）のボタン …
+            // …「もう一度聞く」（onReplay）と「これまでの話」（opened を切り替える）のボタン …
         }
     }
 }
 ```
 
-### 引数がデータ、本体が見た目
+`header`・`above`・`media`・`actions` は、型が `@Composable () -> Unit` などの **Composable を受け取る引数** です（スロットと呼びます）。共通のカードは「ここに何かを描く場所がある」とだけ決め、何を描くかは呼ぶ側が渡します。散策のカードは、`media` にチャンネルの画像を、`actions` に「詳しく見る」のボタンを、`header` に雰囲気の絵を渡しています。CycleGuide は同じカードに、走行の数字と自分の部品を渡します。見た目を 1 か所にまとめたまま、アプリごとに違う中身を入れられるのは、このためです（[5-5](../05-station-format/05-second-app.md)）。
 
-`CompanionCard` は、散歩の数字（`live`）、話した内容（`lines`）、雰囲気（`scene`）を **引数で受け取るだけ** です。どこからデータを取ってくるかは知りません。取ってくるのは呼ぶ側（`MainScreen`、その元は ViewModel）の仕事です（[2-2](02-state-viewmodel.md)）。
-
-`onOpen`・`onReplay`・`onDismiss` は、データではなく **操作** を受け取る引数です。チャンネルが出した素材（画像つきの発言など、[0-1](../00-overview/01-what-we-build.md)）に「詳しく見る」があるとき、押されたら `onOpen(detail)` を呼ぶだけで、解説の画面をどう開くかは知りません。`MainScreen` が `onOpen = viewModel::openCue` を渡しています。「もう一度聞く」（`onReplay`）、散歩のあとの振り返りを閉じる（`onDismiss`）も同じです。`onDismiss` は null を許す型で、散策中は `null` を渡して閉じるボタンを出しません。「データは引数で下へ、操作はラムダで上へ」という形は、2-2 でもう一度見ます。既定値があるので、プレビューやハンズオンでは省けます。
-
-最後の `modifier: Modifier = Modifier` は、Compose の部品の決まった形です。**どこに、どんな余白で置くかは呼ぶ側が決める** ので、部品は受け取った `modifier` を自分のいちばん外側に付けます。`MainScreen` は `modifier = Modifier.padding(horizontal = 12.dp)` を渡して、地図の上に左右の余白を空けて浮かべています。
-
-だから、引数を変えれば、どんな場面のカードでも描けます。ハンズオンでは、これを使って 4 つの場面のカードを並べて表示します。
+`media(i)` の `i` は、何番目の発言かです。共通のカードは `CardLine` しか知らないので、散策のカードは番号から元の `Utterance`（`lines[i]`）を引いて、画像や詳しい解説を取り出しています。
 
 ### 小さな状態: `remember` と `rememberSaveable`
 
 ```kotlin
-var expanded by rememberSaveable { mutableStateOf(false) }
+var opened by rememberSaveable { mutableStateOf(false) }
+val expanded = opened && interactive
 ```
 
-カードは、「これまでの話」を押すと過去の発言を広げて見せます。「広げているかどうか」は、このカードの中だけの小さな状態です。
+共通のカードは、「これまでの話」を押すと過去の発言を広げて見せます。「広げているかどうか」は、このカードの中だけの小さな状態です。`interactive` は、押せないカード（画面の固定など）では広げない、という引数です。
 
-- `mutableStateOf(false)`: 変わると Compose に知らせる入れ物を作る。`expanded` を書き換えると、それを読んでいる部分が再コンポーズされる
+- `mutableStateOf(false)`: 変わると Compose に知らせる入れ物を作る。`opened` を書き換えると、それを読んでいる部分が再コンポーズされる
 - `remember { … }`: 再コンポーズのたびに作り直さず、前の値を **覚えておく**。これがないと、呼び直されるたびに `false` に戻ってしまう
 - `rememberSaveable { … }`: さらに、**端末の回転などで Activity が作り直されても** 値を残す（[1-3](../01-kotlin-android/03-android-components.md) のライフサイクル）
 - `by`: `expanded.value` と書く代わりに、`expanded` と普通の変数のように書けるようにする
@@ -169,7 +221,7 @@ var expanded by rememberSaveable { mutableStateOf(false) }
 | `remember { mutableStateOf(…) }` | 残る | 消える | 一時的な状態（アニメーションの途中など） |
 | `rememberSaveable { mutableStateOf(…) }` | 残る | 残る | 利用者の操作の結果（開閉、入力中の文字） |
 
-`MainActivity` が今どの画面（メイン・設定・記録・チャンネル）を出しているかも、`rememberSaveable` で覚えています。回転しても設定画面のままになるのはこのためです。
+`WalkActivity` が今どの画面（メイン・設定・記録・チャンネルなど）を出しているかも、`rememberSaveable` で覚えています（[1-3](../01-kotlin-android/03-android-components.md)）。回転しても設定画面のままになるのはこのためです。
 
 ### 時間で変わる値: `produceState`
 
@@ -182,7 +234,7 @@ val now by produceState(System.currentTimeMillis(), live) {
 }
 ```
 
-「散策中 25分」の分数は、何もしなくても時間とともに変わります。`produceState` は、**裏で動く処理から値を作る** 仕組みです。
+散策のカードの「散策中 25分」の分数は、何もしなくても時間とともに変わります。`produceState` は、**裏で動く処理から値を作る** 仕組みです。
 
 - 中のブロックはコルーチン（第 3 部）で動き、15 秒ごとに `value` を今の時刻に更新する。`now` を読んでいる部分が描き直される
 - 2 つ目の引数 `live` が変わると、ブロックをやり直す。散歩が終わって `live` が null になれば、ループが止まる
@@ -220,31 +272,35 @@ Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()) /* 
 |---|---|---|
 | `Column` | 縦に並べる | 絵・状態・発言を縦に |
 | `Row` | 横に並べる | 「もう一度聞く」と「これまでの話」のボタン |
-| `Box` | 重ねる | `SceneHeader` で、雰囲気の絵の上に文字を重ねる |
+| `Box` | 重ねる | `MoodSceneHeader` で、雰囲気の絵の上に文字を重ねる |
+
+kit-mood の [MoodSceneHeader.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-mood/src/main/java/io/github/duwenji/yorisoi/kit/mood/MoodSceneHeader.kt):
 
 ```kotlin
 @Composable
-private fun SceneHeader(scene: Mood, status: String) {
+fun MoodSceneHeader(scene: Mood, status: String) {
     Box(Modifier.fillMaxWidth().height(64.dp)) {
         MoodScene(scene, Modifier.matchParentSize())
+        // Keeps the white figures readable over a bright sky.
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(/* 上は透明、下は暗く */)))
         // …
-        Text(scene.summary, /* … */ modifier = Modifier.align(Alignment.TopEnd).padding(8.dp, 6.dp))
+        Text(scene.display, /* … */ modifier = Modifier.align(Alignment.TopEnd).padding(8.dp, 6.dp))
         Text(status, style = onScene, modifier = Modifier.align(Alignment.BottomStart).padding(16.dp, 8.dp))
     }
 }
 ```
 
-絵を `Box` いっぱいに描き（`matchParentSize`）、その上の右上に雰囲気の言葉（「秋の夕方、寺社の近く」）、左下に散歩の数字を重ねています。
+絵を `Box` いっぱいに描き（`matchParentSize`）、明るい空でも白い文字が読めるよう下を暗くする幕を重ね、その上の右上に雰囲気の言葉（「秋の夕方、寺社の近く」）、左下に散歩の数字を重ねています。
 
 ### 普通の if と forEach が使える
 
 ```kotlin
-if (scene != null) SceneHeader(scene, status)
+header?.invoke()
 // …
-shown.forEach { line -> /* Text を 2 つ */ }
+shown.forEachIndexed { i, line -> /* Text を 2 つと、スロット */ }
 ```
 
-表示するかどうかは `if`、くり返しは `forEach`。画面を組み立てるのに、特別な書き方は要りません。**Kotlin の普通の制御構文がそのまま画面の構造になる** のが、Compose の分かりやすいところです。
+表示するかどうかは `if` や `?.`、くり返しは `forEach`（番号も要るなら `forEachIndexed`）。画面を組み立てるのに、特別な書き方は要りません。**Kotlin の普通の制御構文がそのまま画面の構造になる** のが、Compose の分かりやすいところです。
 
 ## Compose の中に昔の部品を置く
 
@@ -264,7 +320,7 @@ Android Studio には、アプリを動かさずに Composable を描いて見�
 
 ### 1. プレビューのファイルを置く
 
-[scripts/TutorialPreviews.kt](scripts/TutorialPreviews.kt) を、SanpoGuide の画面のフォルダにコピーします。
+[scripts/TutorialPreviews.kt](scripts/TutorialPreviews.kt) を、SanpoGuide の画面のフォルダにコピーします。呼ぶのは kit-walk の散策のカード（`io.github.duwenji.yorisoi.kit.walk.ui.CompanionCard`）です。アプリは kit-walk に依存しているので、アプリの中からそのまま呼べます。
 
 ```sh
 cd /c/Dev/apps/yorisoi-sanpoguide
