@@ -93,4 +93,4 @@ flowchart LR
 
 ---
 
-前: [10-5 Play Integrity](05-integrity.md) ／ 次: [11-1 Git と 5 つのリポジトリ](../11-github/01-git-and-repos.md)
+前: [10-5 Play Integrity](05-integrity.md) ／ 次: [11-1 Git と 7 つのリポジトリ](../11-github/01-git-and-repos.md)

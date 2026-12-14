@@ -62,7 +62,7 @@ Windows（`core.autocrlf=true`）では、`LF will be replaced by CRLF the next 
 
 ## このリポジトリでは
 
-- 5 つのリポジトリの関係、`.gitignore` で秘密を入れないこと、`.gitattributes` で改行を固定すること、実行の権限: [11-1](../11-github/01-git-and-repos.md)
+- 7 つのリポジトリの関係、`.gitignore` で秘密を入れないこと、`.gitattributes` で改行を固定すること、実行の権限: [11-1](../11-github/01-git-and-repos.md)
 - merge commit で入れて `--first-parent` で読む: [11-2](../11-github/02-pull-requests.md)
 - 軽量タグで公開の印を付ける: [11-5](../11-github/05-packages-tags.md)
 - `gradlew` の実行の権限（`git update-index --chmod=+x`）: [5-3](../05-station-format/03-publish.md)

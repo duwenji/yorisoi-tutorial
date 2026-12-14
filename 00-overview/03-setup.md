@@ -51,7 +51,7 @@ git clone https://github.com/duwenji/yorisoi-cycleguide.git
 git clone https://github.com/duwenji/yorisoi-console.git
 ```
 
-yorisoi-platform 以外の 3 つは非公開のリポジトリなので、取るには持ち主に招かれている必要があります（`gh auth login` でログインしておくと、`git clone` がそのアカウントで通ります）。
+yorisoi-sanpoguide と yorisoi-cycleguide は非公開のリポジトリなので、取るには持ち主に招かれている必要があります（`gh auth login` でログインしておくと、`git clone` がそのアカウントで通ります）。
 
 ### Windows での改行コードの注意
 

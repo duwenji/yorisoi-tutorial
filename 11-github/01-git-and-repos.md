@@ -1,4 +1,4 @@
-# 11-1 Git と 5 つのリポジトリ
+# 11-1 Git と 7 つのリポジトリ
 
 [目次](../README.md) ＞ 第 11 部 ＞ 11-1
 
@@ -7,7 +7,7 @@
 ## この章で学ぶこと
 
 - Git の 3 つの場所（作業フォルダ・手元のリポジトリ・GitHub のリポジトリ）と、コミット・ブランチ・リモート
-- 散策ガイドの 5 つのリポジトリの役割と、それぞれが GitHub の何を使っているか
+- 散策ガイドの 7 つのリポジトリの役割と、それぞれが GitHub の何を使っているか
 - `.gitignore` で秘密を入れない、`.gitattributes` で改行をそろえる
 - ファイルの実行の権限も Git に記録される
 - リポジトリの名前を変えたとき、何が転送され、何を自分で直すのか
@@ -39,21 +39,23 @@ origin	https://github.com/duwenji/yorisoi-platform.git (fetch)
 origin	https://github.com/duwenji/yorisoi-platform.git (push)
 ```
 
-## 5 つのリポジトリ
+## 7 つのリポジトリ
 
-[0-4](../00-overview/04-reading-the-repos.md) で中身を歩いた 4 つのリポジトリに、このチュートリアルを加えた 5 つが GitHub にあります。**公開のリポジトリ**（public）は yorisoi-platform だけで、ほかの 4 つは **非公開**（private）です。
+GitHub には 7 つのリポジトリがあります。[0-4](../00-overview/04-reading-the-repos.md) で中身を歩いた platform・sanpoguide・console に、2 本目のアプリ yorisoi-cycleguide（[5-5](../05-station-format/05-second-app.md)）、旅行で来た人向けの 3 本目のアプリ yorisoi-tabiguide、開発者が第三者のチャンネル提供者として出すチャンネルを置く yorisoi-channels、このチュートリアルを加えた 7 つです。**公開のリポジトリ**（public）は yorisoi-platform・yorisoi-console・yorisoi-tutorial の 3 つで、ほかの 4 つは **非公開**（private）です。
 
 | リポジトリ | 見える範囲 | 中身 | CI | 公開（Packages） |
 |---|---|---|---|---|
 | [yorisoi-platform](https://github.com/duwenji/yorisoi-platform) | 公開 | 共通の方針・契約、コアとキット | ✅ | ✅ タグ `v*` |
 | [yorisoi-sanpoguide](https://github.com/duwenji/yorisoi-sanpoguide) | 非公開 | 散策ガイドのアプリ、プロンプト・パック | ✅ | ✅ タグ `prompts-v*` |
 | [yorisoi-cycleguide](https://github.com/duwenji/yorisoi-cycleguide) | 非公開 | CycleGuide のアプリ、プロンプト・パック | ✅ | ✅ タグ `prompts-v*` |
-| [yorisoi-console](https://github.com/duwenji/yorisoi-console) | 非公開 | チャンネル管理システム、運営の AI の中継 | ✅ | |
-| [yorisoi-tutorial](https://github.com/duwenji/yorisoi-tutorial) | 非公開 | このチュートリアル | | |
+| [yorisoi-tabiguide](https://github.com/duwenji/yorisoi-tabiguide) | 非公開 | TabiGuide（旅行ガイド）のアプリ、プロンプト・パック | ✅ | ✅ タグ `prompts-v*` |
+| [yorisoi-console](https://github.com/duwenji/yorisoi-console) | 公開 | チャンネル管理システム、運営の AI の中継 | ✅ | |
+| [yorisoi-channels](https://github.com/duwenji/yorisoi-channels) | 非公開 | 開発者が出すチャンネルと素材集の元のファイル | | |
+| [yorisoi-tutorial](https://github.com/duwenji/yorisoi-tutorial) | 公開 | このチュートリアル | | |
 
 見える範囲で、次のことが変わります。
 
-| | 公開（platform） | 非公開（ほかの 4 つ） |
+| | 公開（platform・console・tutorial） | 非公開（アプリ 3 つと channels） |
 |---|---|---|
 | だれが読めるか | だれでも | 持ち主と、招いた人だけ |
 | ほかのリポジトリの CI から Packages を読む | `GITHUB_TOKEN` で読める | 読めない。読む側が `read:packages` のトークンをシークレットに預ける（console がそうしている。[11-4](04-tokens.md)） |
