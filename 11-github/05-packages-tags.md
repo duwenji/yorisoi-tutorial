@@ -6,31 +6,34 @@
 
 ## この章で学ぶこと
 
-- 3 つのリポジトリが持つ 3 つの Maven のリポジトリ（置き場所）
+- 4 つのリポジトリが持つ 4 つの Maven のリポジトリ（置き場所）
 - Maven のパッケージは、見える範囲も権限も、持ち主のリポジトリに従う
-- タグの名前の付け方（`v*` と `prompts-v*`）と、タグを押す手順
+- タグの名前の付け方（`v*` と `prompts-v*`）と、タグを押して公開する手順
 - 公開した版とタグは、消さない・動かさない
 - すべてのタグが版と合っているかを、手元で確かめる
 
-## 3 つの置き場所
+## 4 つの置き場所
 
 GitHub Packages の Maven のリポジトリは、**GitHub のリポジトリ 1 つにつき 1 つ** あります。URL は `https://maven.pkg.github.com/<持ち主>/<リポジトリ>` です。
 
 | 置き場所 | グループ | 載っているもの | 版を書く場所 | タグ |
 |---|---|---|---|---|
-| `…/duwenji/yorisoi-platform` | `io.github.duwenji.yorisoi` | コア 2 つとキット 6 つ（すべて同じ版） | `gradle.properties` の `yorisoiVersion` | `v<版>` |
+| `…/duwenji/yorisoi-platform` | `io.github.duwenji.yorisoi` | コア 6 つとキット 16 個（22 すべて同じ版） | `gradle.properties` の `yorisoiVersion` | `v<版>` |
 | `…/duwenji/yorisoi-sanpoguide` | `io.github.duwenji.yorisoi.sanpoguide` | 散策ガイドのプロンプト・パック | `sanpoguidePromptsVersion` | `prompts-v<版>` |
 | `…/duwenji/yorisoi-cycleguide` | `io.github.duwenji.yorisoi.cycleguide` | CycleGuide のプロンプト・パック | `cycleguidePromptsVersion` | `prompts-v<版>` |
+| `…/duwenji/yorisoi-tabiguide` | `io.github.duwenji.yorisoi.tabiguide` | TabiGuide のプロンプト・パック | `tabiguidePromptsVersion` | `prompts-v<版>` |
 
-使う側は、置き場所ごとに `maven { url = … }` を書き、`includeGroup(…)` で「この置き場所からは、このグループだけ」と決めます（[5-3](../05-station-format/03-publish.md)）。管理システムの validator は 3 つとも、アプリは platform の 1 つだけを使います。
+使う側は、置き場所ごとに `maven { url = … }` を書き、`includeGroup(…)` で「この置き場所からは、このグループだけ」と決めます（[5-3](../05-station-format/03-publish.md)）。管理システムの validator は 4 つとも、アプリは platform の 1 つだけを使います。
 
 ```mermaid
 flowchart LR
-    P["yorisoi-platform<br/>v2.16.0"] -->|"core-format・kit-*"| SG["yorisoi-sanpoguide"]
+    P["yorisoi-platform<br/>v2.105.1"] -->|"core-format・kit-*"| SG["yorisoi-sanpoguide"]
     P --> CG["yorisoi-cycleguide"]
+    P --> TG["yorisoi-tabiguide"]
     P --> V["yorisoi-console<br/>validator"]
-    SG -->|"prompts 4.2.x"| V
-    CG -->|"prompts 0.1.0"| V
+    SG -->|"prompts 6.0.1"| V
+    CG -->|"prompts 0.23.0"| V
+    TG -->|"prompts 0.1.2"| V
 ```
 
 ## パッケージはリポジトリに従う
@@ -41,7 +44,7 @@ Maven のパッケージは、**持ち主のリポジトリの見える範囲と
 |---|---|
 | 公開 | 公開。だれでも見つけられる。**ただし Maven で取ってくるにはトークンが要る**（[11-4](04-tokens.md)） |
 | 非公開 | 非公開。読めるのは、そのリポジトリを読める人（のトークン）と、そのリポジトリ自身の `GITHUB_TOKEN`。アプリのプロンプト・パックがこれで、console は個人用のトークンで読む（[11-4](04-tokens.md)） |
-| 書ける人 | そのリポジトリに書ける人と、そのリポジトリの `GITHUB_TOKEN`（`packages: write`） |
+| 書ける人 | そのリポジトリに書ける人（`write:packages` の classic のトークン）と、そのリポジトリの `GITHUB_TOKEN`（`packages: write`） |
 
 だから、同じ座標のパッケージを **別のリポジトリから** 公開することはできません（422 で失敗する。[5-3](../05-station-format/03-publish.md)）。プロンプト・パックの座標が `io.github.duwenji.yorisoi.sanpoguide:prompts` のようにアプリの名前を含むのは、置き場所（リポジトリ）とグループを 1 対 1 にしておくためです。
 
@@ -49,7 +52,7 @@ Maven のパッケージは、**持ち主のリポジトリの見える範囲と
 
 ## タグを押す
 
-公開は、`gradle.properties` の版を上げたプルリクエストをマージしたあと、**そのマージ・コミットにタグを押す** ことで始まります。
+yorisoi-platform の公開は、`gradle.properties` の版を上げたプルリクエストをマージしたあと、**そのマージ・コミットにタグを押す** ことで始まります。
 
 ```sh
 cd /c/Dev/apps/yorisoi-platform
@@ -74,12 +77,28 @@ commit
 
 `commit` と出るのが軽量タグで、`21028df` は [11-2](02-pull-requests.md) で見た `Merge pull request #41` です。説明や作った人を記録する **注釈つきタグ**（`git tag -a`）なら `tag` と出ます。公開の理由はプルリクエストに書いてあるので、ここでは軽量タグで足りています。
 
+### アプリのタグは印だけ
+
+アプリのリポジトリでも、版を上げたマージのあとの `main` にタグ `prompts-v<版>` を押します。ただし、push しても公開は始まりません。プロンプト・パックは、タグと同じコミットのまま手元で公開します（[5-3](../05-station-format/03-publish.md)）。
+
+```sh
+cd /c/Dev/apps/yorisoi-sanpoguide
+git switch main && git pull
+grep '^sanpoguidePromptsVersion=' gradle.properties   # sanpoguidePromptsVersion=6.0.1
+git tag prompts-v6.0.1
+git push origin prompts-v6.0.1
+git rev-parse HEAD prompts-v6.0.1^{commit}            # 同じであること
+./gradlew :prompts:test :prompts:publish              # GITHUB_ACTOR と GITHUB_TOKEN（write:packages）を渡して
+```
+
+アプリの publish.yml は、手で動かしたときだけ動きます（Actions の画面の「Run workflow」で、ref にタグを選ぶ）。
+
 ### タグの名前を分ける
 
-| リポジトリ | タグ | 動くワークフロー |
+| リポジトリ | タグ | 公開のしかた |
 |---|---|---|
-| yorisoi-platform | `v*` | publish.yml（すべてのモジュール） |
-| yorisoi-sanpoguide・yorisoi-cycleguide | `prompts-v*` | publish.yml（`:prompts` だけ） |
+| yorisoi-platform | `v*` | タグの push で publish.yml が動く（すべてのモジュール） |
+| yorisoi-sanpoguide・yorisoi-cycleguide・yorisoi-tabiguide | `prompts-v*` | 手元で `./gradlew :prompts:test :prompts:publish`（`:prompts` だけ）。publish.yml は手で動かすときだけ |
 
 アプリのリポジトリでは、アプリそのものの版（`versionCode`・`versionName`）は Play で出します（[第 10 部](../10-play/02-tracks.md)）。そこでプロンプト・パックのタグに `prompts-` を付けて、**アプリの版とプロンプト・パックの版を取り違えない** ようにしています。`v1.4.0` というタグを押しても、アプリのリポジトリでは何も公開されません。
 
@@ -100,7 +119,7 @@ flowchart LR
 
 ## ハンズオン: すべてのタグが版と合っているか
 
-公開のワークフローは、タグと `gradle.properties` の版を照合してから公開します。過去のすべてのタグで、それが守られているかを手元で確かめます。`git show <タグ>:<ファイル>` で、そのタグの時点のファイルを読めます。
+platform の公開のワークフローは、タグと `gradle.properties` の版を照合してから公開します。アプリは、手元で公開する前に自分で確かめます。過去のすべてのタグで、それが守られているかを手元で確かめます。`git show <タグ>:<ファイル>` で、そのタグの時点のファイルを読めます。
 
 ```sh
 cd /c/Dev/apps/yorisoi-platform
@@ -116,8 +135,10 @@ OK v2.0.0
 OK v2.1.0
 OK v2.10.0
 …
-OK v2.16.0
+OK v2.99.1
 ```
+
+`git tag -l` は名前を文字の順に並べるので、最後は `v2.99.1` になります（最新の `v2.105.1` は途中に出ます）。
 
 アプリのリポジトリでも試します。
 
@@ -133,10 +154,10 @@ done
 OK prompts-v1.0.0
 OK prompts-v2.0.0
 …
-OK prompts-v4.2.1
+OK prompts-v6.0.1
 ```
 
-ある時点では、どちらのリポジトリもすべて `OK` でした。今と違う名前のタグ（`sanpoguide-prompts-v*` など）は、`prompts-v*` に当てはまらないので数えていません。
+ある時点では、yorisoi-cycleguide・yorisoi-tabiguide（版の名前は `cycleguidePromptsVersion`・`tabiguidePromptsVersion`）も含めて、どのリポジトリもすべて `OK` でした。今と違う名前のタグ（`sanpoguide-prompts-v*` など）は、`prompts-v*` に当てはまらないので数えていません。
 
 ### やってみよう: タグを付けるべきコミットを探す
 
@@ -163,7 +184,8 @@ curl -s -u "<ユーザー名>:<トークン>" \
 ## つまずきやすいところ
 
 - **タグは、版を上げたマージのあとに `main` で押す**: ブランチの途中のコミットに押すと、`main` にないソースが公開される
-- **タグと版は CI が照合する**: 合わなければ公開しないで止まる
+- **タグと版の照合**: platform は CI が照合し、合わなければ公開しないで止まる。アプリは手元で `git rev-parse HEAD prompts-v<版>^{commit}` を確かめてから公開する
+- **アプリのタグを push しても公開は始まらない**: 手元で `:prompts:publish` を流す
 - **公開した版・タグは消さない、動かさない**: 直すなら新しい版
 - **置き場所 1 つにグループ 1 つ**: 同じ座標を別のリポジトリから公開できない
 - **公開のパッケージでも、Maven で取るにはトークン**: [11-4](04-tokens.md)
