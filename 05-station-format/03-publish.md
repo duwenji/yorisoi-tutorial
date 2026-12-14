@@ -68,12 +68,14 @@ subprojects {
 # yorisoi-platform/gradle.properties
 # The version of every module published to GitHub Packages (io.github.duwenji.yorisoi:<module>).
 # Bump it, then push the tag v<version> (.github/workflows/publish.yml).
-yorisoiVersion=2.16.0
+yorisoiVersion=2.105.1
 ```
 
 ```properties
 # yorisoi-sanpoguide/gradle.properties
-sanpoguidePromptsVersion=4.2.1
+# The version of SanpoGuide's prompt pack (io.github.duwenji.yorisoi.sanpoguide:prompts) published to GitHub
+# Packages from the developer's PC (docs/operations/release.md), independent of the app's. …
+sanpoguidePromptsVersion=6.0.1
 ```
 
 アプリの版（`versionName = "1.0.0"`）とは **別** です。アプリの画面を直しても、コアもプロンプト・パックも変わらないので、版を上げる必要はありません。逆に、プロンプトの文面を直したら、アプリの版はそのままでもプロンプト・パックの版は上げます。管理システムの見本が、新しい文面で作られるようにするためです。コアとプロンプト・パックの版を分けたのも同じ理由で、プロンプトの文面を直すたびに、形式の確認（コア）の版まで上げずに済みます。
@@ -358,7 +360,7 @@ cat core-format/build/publications/maven/pom-default.xml
 ```xml
   <groupId>io.github.duwenji.yorisoi</groupId>
   <artifactId>core-format</artifactId>
-  <version>2.16.0</version>
+  <version>2.105.1</version>
   <name>yorisoi core-format</name>
   <description>… Requires org.json on the classpath.</description>
   …
@@ -369,13 +371,19 @@ cat core-format/build/publications/maven/pom-default.xml
       <version>2.2.0</version>
       <scope>compile</scope>
     </dependency>
+    <dependency>
+      <groupId>io.github.duwenji.yorisoi</groupId>
+      <artifactId>core-text</artifactId>
+      <version>2.105.1</version>
+      <scope>runtime</scope>
+    </dependency>
   </dependencies>
 ```
 
 - 座標（`groupId`・`artifactId`・`version`）と説明が入っている。`version` は `yorisoiVersion` の値
-- 依存は `kotlin-stdlib` だけ。`compileOnly` の `org.json` は **入っていない**。使う側に `org.json` が連れてこられないことが分かる
+- 依存は `kotlin-stdlib` と、同じリポジトリの `core-text`（文章の決まり。`implementation` なので `runtime`）だけ。`compileOnly` の `org.json` は **入っていない**。使う側に `org.json` が連れてこられないことが分かる
 
-タスクの名前 `generatePomFileForMavenPublication` の `Maven` は、`create<MavenPublication>("maven")` の名前から来ています。キットの POM（`./gradlew :kit-mood:generatePomFileForMavenPublication`）を見ると、依存に `kit-geo`・`kit-voice`・`core-format` が `io.github.duwenji.yorisoi:…:<yorisoiVersion の値>` として入っていることを確かめられます。同じリポジトリの中の `project(…)` への依存が、公開すると座標への依存に置き換わるのです。
+タスクの名前 `generatePomFileForMavenPublication` の `Maven` は、`create<MavenPublication>("maven")` の名前から来ています。キットの POM（`./gradlew :kit-mood:generatePomFileForMavenPublication`）を見ると、依存に `kit-geo`・`kit-voice`・`core-format`・`kit-calendar` などが `io.github.duwenji.yorisoi:…:<yorisoiVersion の値>` として入っていることを確かめられます。同じリポジトリの中の `project(…)` への依存が、公開すると座標への依存に置き換わるのです。
 
 ### 2. タグと版の照合を手元で再現する
 
@@ -394,8 +402,8 @@ done
 ```
 
 ```
-OK v2.16.0
-Tag v0.0.1 does not match yorisoiVersion=2.16.0
+OK v2.105.1
+Tag v0.0.1 does not match yorisoiVersion=2.105.1
 ```
 
 （数字は、そのときの `yorisoiVersion` です。）`gradle.properties` と違う版のタグを押すと、ここで止まることが分かります。
