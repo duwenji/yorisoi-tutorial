@@ -150,7 +150,7 @@ flowchart LR
 |---|---|
 | [11-1 Git と 7 つのリポジトリ](11-github/01-git-and-repos.md) | Git の 3 つの場所、7 つのリポジトリが GitHub の何を使っているか、`.gitignore` で秘密を入れない、`.gitattributes` で改行を固定する、実行の権限、改名で転送されるものと自分で直すもの。改行の固定を外してテストを落とす |
 | [11-2 ブランチとプルリクエスト](11-github/02-pull-requests.md) | ブランチの名前、説明の書き方、merge commit と `--first-parent`、番号で理由までたどる、複数のリポジトリにまたがる変更の順番（公開前の版で CI が落ちた実話）、使っていない仕組み（ルールセットなど）。練習用のリポジトリでプルリクエストを通す |
-| [11-3 GitHub Actions を読み比べる](11-github/03-actions.md) | 7 つのワークフロー、きっかけごとに試されるもの、4 つの CI の同じところと違うところ、`concurrency`・`if: failure()` と成果物・キャッシュ。CI を落としてログと成果物を読む |
+| [11-3 GitHub Actions を読み比べる](11-github/03-actions.md) | 10 のワークフロー、きっかけごとに試されるもの、5 つの CI の同じところと違うところ、`concurrency`・`if: failure()` と成果物・キャッシュ。CI を落としてログと成果物を読む |
 | [11-4 トークンと権限](11-github/04-tokens.md) | `GITHUB_TOKEN` の一生と `permissions`、ほかのリポジトリのパッケージを読める条件、フォークからのプルリクエスト、手元のトークン、強い鍵をシークレットに預けない設計。権限を外して拒まれるのを見る |
 | [11-5 GitHub Packages とタグ](11-github/05-packages-tags.md) | 3 つの置き場所、パッケージはリポジトリに従う、タグの押し方と名前の分け方、消さない・動かさない。すべてのタグが版と合っているかを確かめる |
 | [11-6 GitHub Pages と Releases](11-github/06-pages-releases.md) | platform の `site/` だけをワークフローで出す、ブランチから出すときの `_config.yml`、相対のリンク、Play に出した URL を変えるとき、Releases を使わない理由。練習用のリポジトリで Pages を出す |
