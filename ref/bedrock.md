@@ -60,7 +60,7 @@ fn.addToRolePolicy(new iam.PolicyStatement({
 | 場所 | 見どころ | 章 |
 |---|---|---|
 | [api/src/relay/aws.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/aws.ts) の `generate` | Converse で呼び、`stopReason` を 3 つにまとめる。トークン数を費用の計算に使う | [8-9](../08-aws/09-ai-relay.md) |
-| [infra/lib/relay-config.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/relay-config.ts) | 呼んでよいモデルの一覧（東京で動く DeepSeek V3.2、`jp.` のプロファイルの Claude Haiku 4.5）と単価 | [8-9](../08-aws/09-ai-relay.md) |
+| [infra/lib/relay-config.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/relay-config.ts) | 呼んでよいモデルの一覧（東京で動く Qwen3 235B・DeepSeek V3.2・Kimi K2.5、`jp.` のプロファイルの Claude Haiku 4.5）と単価、用途ごとの既定のモデル | [8-9](../08-aws/09-ai-relay.md) |
 | [infra/lib/relay-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/relay-stack.ts) | 一覧のモデルだけを許可する IAM。プロファイルなら、東京と大阪のモデルも | [8-9](../08-aws/09-ai-relay.md) |
 
 ## よくある間違い
