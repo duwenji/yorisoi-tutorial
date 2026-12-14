@@ -65,11 +65,12 @@ dependencyResolutionManagement {
 
 ## このリポジトリでは
 
-| 置き場所 | グループ | タグ |
-|---|---|---|
-| yorisoi-platform | `io.github.duwenji.yorisoi`（コアとキット） | `v<版>` |
-| yorisoi-sanpoguide | `io.github.duwenji.yorisoi.sanpoguide`（プロンプト・パック） | `prompts-v<版>` |
-| yorisoi-cycleguide | `io.github.duwenji.yorisoi.cycleguide`（プロンプト・パック） | `prompts-v<版>` |
+| 置き場所 | グループ | タグ | 公開のしかた |
+|---|---|---|---|
+| yorisoi-platform | `io.github.duwenji.yorisoi`（コアとキット） | `v<版>` | タグの push で publish.yml |
+| yorisoi-sanpoguide | `io.github.duwenji.yorisoi.sanpoguide`（プロンプト・パック） | `prompts-v<版>` | 手元で `:prompts:publish`（`write:packages` のトークン） |
+| yorisoi-cycleguide | `io.github.duwenji.yorisoi.cycleguide`（プロンプト・パック） | `prompts-v<版>` | 同じ |
+| yorisoi-tabiguide | `io.github.duwenji.yorisoi.tabiguide`（プロンプト・パック） | `prompts-v<版>` | 同じ |
 
 Maven の側の設定は [5-3](../05-station-format/03-publish.md)、GitHub の側（権限・タグ・消さない決まり）は [11-5](../11-github/05-packages-tags.md) で見ます。
 

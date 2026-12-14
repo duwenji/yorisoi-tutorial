@@ -9,7 +9,7 @@
 - 別のリポジトリから使えるように、ライブラリを「公開」するとはどういうことか
 - Maven の座標（グループ・名前・版）と、ライブラリの版の付け方
 - `maven-publish` で GitHub Packages に公開する設定
-- タグを押すと、GitHub Actions が確かめてから公開する流れ
+- タグを押すと、GitHub Actions が確かめてから公開する流れ（yorisoi-platform）と、手元から公開する流れ（アプリのプロンプト・パック）
 - 使う側（管理システムの `validator`）が、公開されたライブラリを取ってくる設定
 - 公開でつまずきやすいところ（`./gradlew: Permission denied`、パッケージとリポジトリの結びつき）
 
@@ -36,16 +36,17 @@ io.github.duwenji.yorisoi : core-format : 1.0.0
 └────── グループ ──────┘   └─ 名前 ──┘   └ 版 ┘
 ```
 
-公開しているのは、3 つのリポジトリで合わせて 20 です。
+公開しているのは、4 つのリポジトリで合わせて 25 です。
 
 | 座標 | 公開するリポジトリ | 版を決める値（`gradle.properties`） |
 |---|---|---|
-| `io.github.duwenji.yorisoi:core-format`・`core-prompt`・`core-text`・`core-web`・`core-agent` | yorisoi-platform | `yorisoiVersion` |
-| `io.github.duwenji.yorisoi:kit-ui`・`kit-voice`・`kit-llm`・`kit-geo`・`kit-mood`・`kit-companion`・`kit-channel`・`kit-local-materials`・`kit-songs`・`kit-calendar`・`kit-web`・`kit-agent`・`kit-agent-tools` | yorisoi-platform | `yorisoiVersion`（18 すべて同じ版） |
+| `io.github.duwenji.yorisoi:core-format`・`core-prompt`・`core-text`・`core-web`・`core-agent`・`core-walk-prompts` | yorisoi-platform | `yorisoiVersion` |
+| `io.github.duwenji.yorisoi:kit-ui`・`kit-voice`・`kit-llm`・`kit-billing`・`kit-geo`・`kit-mood`・`kit-companion`・`kit-channel`・`kit-local-materials`・`kit-songs`・`kit-calendar`・`kit-web`・`kit-agent`・`kit-agent-tools`・`kit-app`・`kit-walk` | yorisoi-platform | `yorisoiVersion`（22 すべて同じ版） |
 | `io.github.duwenji.yorisoi.sanpoguide:prompts` | yorisoi-sanpoguide | `sanpoguidePromptsVersion` |
 | `io.github.duwenji.yorisoi.cycleguide:prompts` | yorisoi-cycleguide | `cycleguidePromptsVersion` |
+| `io.github.duwenji.yorisoi.tabiguide:prompts` | yorisoi-tabiguide | `tabiguidePromptsVersion` |
 
-グループが分かれているのは、コアとキットがエコシステム（yorisoi）のもので、プロンプト・パックがそれぞれのアプリのものだからです。Android のライブラリのキットは AAR という形で、素の JVM のキット（`kit-companion`・`kit-channel`・`kit-calendar`・`kit-web`・`kit-agent`・`kit-agent-tools`）は jar で公開します。キットは散策ガイドと CycleGuide の両方が、公開された版で使います（[1-2](../01-kotlin-android/02-gradle.md)）。
+グループが分かれているのは、コアとキットがエコシステム（yorisoi）のもので、プロンプト・パックがそれぞれのアプリのものだからです。Android のライブラリのキットは AAR という形で、素の JVM のキット（`kit-companion`・`kit-channel`・`kit-calendar`・`kit-web`・`kit-agent`・`kit-agent-tools`）は jar で公開します。キットは 3 つのアプリ（散策ガイド・CycleGuide・TabiGuide）が、公開された版で使います（[1-2](../01-kotlin-android/02-gradle.md)）。
 
 yorisoi-platform では、グループと版を **全体の** [build.gradle.kts](https://github.com/duwenji/yorisoi-platform/blob/main/build.gradle.kts) でまとめて決めています。
 
@@ -97,7 +98,7 @@ yorisoi-platform の中では、コアとキットの版を 1 つにしていま
 
 ## maven-publish の設定
 
-yorisoi-platform は、18 のモジュールの公開の設定を、全体の [build.gradle.kts](https://github.com/duwenji/yorisoi-platform/blob/main/build.gradle.kts) の `subprojects { … }` に 1 回だけ書いています（少し省略しています）。
+yorisoi-platform は、22 のモジュールの公開の設定を、全体の [build.gradle.kts](https://github.com/duwenji/yorisoi-platform/blob/main/build.gradle.kts) の `subprojects { … }` に 1 回だけ書いています（少し省略しています）。
 
 ```kotlin
 subprojects {
@@ -149,7 +150,7 @@ subprojects {
 
 | 部分 | 意味 |
 |---|---|
-| `subprojects { … }` | すべてのモジュールに同じ設定をする。モジュールごとに書くと、18 か所で少しずつずれていく |
+| `subprojects { … }` | すべてのモジュールに同じ設定をする。モジュールごとに書くと、22 か所で少しずつずれていく |
 | `maven-publish` | Maven リポジトリに公開するタスクを足す Gradle の標準のプラグイン |
 | `plugins.withId(…) { … }` | 「そのプラグインを使っているモジュールなら」という条件。素の JVM（コアと、`kit-companion`・`kit-channel` など 6 つのキット）と Android のライブラリ（ほかのキット）で、公開するものの作り方が違うので分けている |
 | `withSourcesJar()` | ソースコードの jar も一緒に公開する。使う側の IDE で、ライブラリの中身を読める |
@@ -166,7 +167,7 @@ subprojects {
 
 ## タグを押すと公開される
 
-公開は、手元のパソコンではなく **GitHub Actions**（GitHub の上でコマンドを自動で実行する仕組み）で行います。yorisoi-platform の [.github/workflows/publish.yml](https://github.com/duwenji/yorisoi-platform/blob/main/.github/workflows/publish.yml):
+yorisoi-platform の公開は、手元のパソコンではなく **GitHub Actions**（GitHub の上でコマンドを自動で実行する仕組み）で行います。yorisoi-platform の [.github/workflows/publish.yml](https://github.com/duwenji/yorisoi-platform/blob/main/.github/workflows/publish.yml):
 
 ```yaml
 # Publishes every module to GitHub Packages when the tag v<version> is pushed.
@@ -204,7 +205,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-yorisoi-sanpoguide の [publish.yml](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/.github/workflows/publish.yml) も同じ形で、タグ `prompts-v<版>` を押すとプロンプト・パックだけを公開します。yorisoi-cycleguide も同じです。
+アプリのプロンプト・パックの公開は形が違います。次の「アプリのプロンプト・パックは手元から」で見ます。
 
 ```mermaid
 flowchart LR
@@ -225,16 +226,36 @@ flowchart LR
 - **依存されるもの（yorisoi-platform）を先に公開する**: プロンプト・パックはコアに依存するので、新しいコアを使うプロンプト・パックは、そのコアを公開してからタグを押します
 - **権限を最小にする**: `permissions` で、リポジトリの読み取り（`contents: read`）とパッケージの書き込み（`packages: write`）だけを許します。それ以上の権限をワークフローに与えません
 
+### アプリのプロンプト・パックは手元から
+
+3 つのアプリ（yorisoi-sanpoguide・yorisoi-cycleguide・yorisoi-tabiguide）のプロンプト・パックは、開発用のパソコンから公開します。アプリのリポジトリは非公開なので、GitHub Actions の時間が無料のプランの上限に数えられます。いまは支払いの上限で、アプリのリポジトリの Actions は始まりません（[11-3](../11-github/03-actions.md)）。手順は各アプリの `docs/operations/release.md` の「プロンプト・パックの公開」にあります。
+
+1. `gradle.properties` の版（`sanpoguidePromptsVersion` など）を上げるプルリクエストを、`main` に入れる
+2. `main` を最新にし、作業フォルダに変更がないことを確かめて、タグ `prompts-v<版>` を押して push する。タグは「どの中身を公開したか」の印で、push しても公開は始まらない
+3. タグと手元のコミットが同じことを確かめてから、テストして公開する
+
+```sh
+git rev-parse HEAD prompts-v<版>^{commit}   # 同じであること
+export GITHUB_ACTOR=<ユーザー名>
+export GITHUB_TOKEN=$(grep '^gpr.key' ~/.gradle/gradle.properties | cut -d= -f2)
+./gradlew :prompts:test :prompts:publish
+```
+
+`GITHUB_TOKEN` には、`write:packages` の付いた classic のトークンを渡します。Actions の `GITHUB_TOKEN` の代わりです。テストと公開を 1 つのコマンドにしているので、テストが落ちれば公開されません。タグと版の照合は、Actions の代わりに 1 行目で自分で行います。
+
+公開できたかは、置き場所の `maven-metadata.xml` を同じトークンで読み、`<version>` に新しい版があることで確かめます（[11-5](../11-github/05-packages-tags.md)）。
+
+アプリの [publish.yml](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/.github/workflows/publish.yml) は、platform と同じく、タグと版を照合してからテストして公開する形です。ただし、きっかけは `workflow_dispatch`（手で動かす）だけです。Actions で公開したいときは、Actions の画面の「Run workflow」で、ref にタグ `prompts-v<版>` を選びます。
+
 ## 使う側: validator の設定
 
-管理システムの [validator/settings.gradle.kts](https://github.com/duwenji/yorisoi-console/blob/main/validator/settings.gradle.kts) は、GitHub Packages からコアと 2 つのプロンプト・パックを取ってくる設定をしています。3 つは別のリポジトリから公開されているので、取ってくる場所も 3 つです。
+管理システムの [validator/settings.gradle.kts](https://github.com/duwenji/yorisoi-console/blob/main/validator/settings.gradle.kts) は、GitHub Packages からコアと 3 つのプロンプト・パックを取ってくる設定をしています。4 つは別のリポジトリから公開されているので、取ってくる場所も 4 つです。
 
 ```kotlin
 dependencyResolutionManagement {
     repositories {
         mavenCentral()
-        // core-format from yorisoi-platform, the prompt packs from yorisoi-sanpoguide and yorisoi-cycleguide.
-        // Both are public repositories. Reading GitHub Packages needs a token with read:packages: …
+        // core-format from yorisoi-platform, the prompt packs from yorisoi-sanpoguide, yorisoi-cycleguide and yorisoi-tabiguide. Reading GitHub Packages needs a token with read:packages: …
         val gprUser = providers.gradleProperty("gpr.user").orElse(providers.environmentVariable("GITHUB_ACTOR")).orNull
         val gprKey = providers.gradleProperty("gpr.key").orElse(providers.environmentVariable("GITHUB_TOKEN")).orNull
         if (gprUser != null && gprKey != null) {
@@ -250,13 +271,15 @@ dependencyResolutionManagement {
                 credentials { username = gprUser; password = gprKey }
                 content { includeGroup("io.github.duwenji.yorisoi.sanpoguide") }
             }
-            // … yorisoiCycleguide も同じ形（io.github.duwenji.yorisoi.cycleguide）…
+            // … yorisoiCycleguide・yorisoiTabiguide も同じ形（io.github.duwenji.yorisoi.cycleguide・…tabiguide）…
         }
-        // Built locally (`./gradlew publishToMavenLocal` in yorisoi-platform and yorisoi-sanpoguide).
+        // Built locally (`./gradlew publishToMavenLocal` in yorisoi-platform, yorisoi-sanpoguide, yorisoi-cycleguide and yorisoi-tabiguide).
         mavenLocal {
             content {
                 includeGroup("io.github.duwenji.yorisoi")
                 includeGroup("io.github.duwenji.yorisoi.sanpoguide")
+                includeGroup("io.github.duwenji.yorisoi.cycleguide")
+                includeGroup("io.github.duwenji.yorisoi.tabiguide")
             }
         }
     }
@@ -265,18 +288,19 @@ dependencyResolutionManagement {
 
 - **GitHub Packages は、公開のリポジトリでも読むのにトークンが要る**: CI では `GITHUB_TOKEN`、手元では `~/.gradle/gradle.properties` に書いた `gpr.user`・`gpr.key`（`read:packages` の権限のトークン）。`gh auth token` で出るトークンは、ふつう `read:packages` の権限を持たないので、そのままでは使えません
 - **非公開のリポジトリのパッケージは、ほかのリポジトリの `GITHUB_TOKEN` では読めない**: yorisoi-platform は公開のリポジトリなので、アプリと console の CI の `GITHUB_TOKEN` で読めます。アプリのリポジトリは非公開なので、プロンプト・パックを読む console の CI は、`read:packages` の個人用トークンを使います（[11-4](../11-github/04-tokens.md)）。読めないときは `Could not find io.github.duwenji.yorisoi:core-format:1.0.0` のように、版がないときと同じ文言で失敗します
-- **トークンがなければ、手元に公開したものを使う**（`mavenLocal`）: yorisoi-platform と yorisoi-sanpoguide で `./gradlew publishToMavenLocal`（プロンプト・パックは `:prompts:publishToMavenLocal`）を実行すると、パソコンの `~/.m2/repository` に公開され、それを使える。版を合わせるため、validator が使う版のコミット（タグなど）で実行する
+- **トークンがなければ、手元に公開したものを使う**（`mavenLocal`）: yorisoi-platform と各アプリで `./gradlew publishToMavenLocal`（プロンプト・パックは `:prompts:publishToMavenLocal`）を実行すると、パソコンの `~/.m2/repository` に公開され、それを使える。版を合わせるため、validator が使う版のコミット（タグなど）で実行する
 - **`includeGroup(…)`**: その場所からは、決めたグループのライブラリだけを取る。ほかのライブラリを、思わぬ場所から取ってこないように
 
 `validator/build.gradle.kts` の依存は、版を固定しています。
 
 ```kotlin
-implementation("io.github.duwenji.yorisoi:core-format:2.15.0")
-implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:4.2.0")
-implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.1.0")
+implementation("io.github.duwenji.yorisoi:core-format:2.105.1")
+implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:6.0.1")
+implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.23.0")
+implementation("io.github.duwenji.yorisoi.tabiguide:prompts:0.1.2")
 ```
 
-コアが新しい版を出しても、管理システムは書いた版を使い続けます。たとえばコアがリストの新しい項目の読み方（アプリのためのもの）を足した版を出しても、機械審査に要らなければ、管理システムは前の版のままでかまいません。新しい版を使うのは、管理システムの側で版を書き換えて確かめたときです。**使う側が、上げる時期を自分で決められる** のが、版を固定する利点です。アプリ（yorisoi-sanpoguide・yorisoi-cycleguide）も、yorisoi-platform に対して同じ立場で、`gradle/libs.versions.toml` の `yorisoi = "…"` で版を固定しています。
+コアが新しい版を出しても、管理システムは書いた版を使い続けます。たとえばコアがリストの新しい項目の読み方（アプリのためのもの）を足した版を出しても、機械審査に要らなければ、管理システムは前の版のままでかまいません。新しい版を使うのは、管理システムの側で版を書き換えて確かめたときです。**使う側が、上げる時期を自分で決められる** のが、版を固定する利点です。アプリ（yorisoi-sanpoguide・yorisoi-cycleguide・yorisoi-tabiguide）も、yorisoi-platform に対して同じ立場で、`gradle/libs.versions.toml` の `yorisoi = "…"` で版を固定しています。
 
 版を固定すると、キットとアプリを **同時に** 直したいときに困ります。キットを直すたびに公開して、アプリの版を上げて…とやっていては進みません。そのときは、公開の版の代わりに手元の yorisoi-platform のソースを使います（[1-2](../01-kotlin-android/02-gradle.md) の composite build、`-Pyorisoi.platformDir=../yorisoi-platform`）。yorisoi-platform の全体の `build.gradle.kts` が `group` を座標と同じにしているのは、この差し替えのためでもあります。CI では使わず、公開された版で組み立てられることを確かめます。
 
@@ -394,17 +418,16 @@ GitHub の CLI（`gh`）が使えるなら、公開のワークフローの実�
 
 ```sh
 gh run list -R duwenji/yorisoi-platform --workflow publish.yml --limit 8
-gh run list -R duwenji/yorisoi-sanpoguide --workflow publish.yml --limit 8
 ```
 
-公開のタグ（`v<版>`・`prompts-v<版>`）ごとに、実行の記録が並びます。失敗した実行のログは `gh run view <実行のID> -R <リポジトリ> --log-failed` で読めます。
+公開のタグ（`v<版>`）ごとに、実行の記録が並びます。アプリのプロンプト・パックは手元から公開するので、ここには並びません。失敗した実行のログは `gh run view <実行のID> -R <リポジトリ> --log-failed` で読めます。
 
 > 手元への公開（`./gradlew publishToMavenLocal`）も試せますが、パソコンの `~/.m2/repository` にファイルが書き込まれ、管理システムの `validator` のビルドがそれを使うことがあります（`mavenLocal`）。試したあとは `~/.m2/repository/io/github/duwenji/yorisoi/` と `…/sanpoguide/` を消すと元に戻ります。
 
 ## つまずきやすいところ
 
 - **公開した版の中身を差し替えない**: 直すときは新しい版を出す
-- **タグと版をそろえる**: CI で照合して止める
+- **タグと版をそろえる**: platform は CI で照合して止める。アプリのプロンプト・パックは、公開の前に `git rev-parse HEAD prompts-v<版>^{commit}` で同じコミットかを自分で確かめる
 - **トークンをファイルに書かない**: 環境変数や、リポジトリの外の `~/.gradle/gradle.properties` に
 - **使う側は版を固定する**: 上げる時期を自分で決められる。一緒に直すときは、手元のソースに差し替える（composite build）
 - **依存されるもの（コア）から先に公開する**: プロンプト・パックは、使うコアが公開されてから
