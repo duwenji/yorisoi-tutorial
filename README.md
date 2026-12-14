@@ -1,8 +1,8 @@
 # 散策ガイドで学ぶ Kotlin・Android・TypeScript・AWS
 
-SanpoGuide（Android アプリ）と yorisoi-console（チャンネル管理システム）の 2 つのシステムを、そこで使われている技術を題材に学ぶチュートリアルです。SanpoGuide のアプリ側は yorisoi-platform と yorisoi-sanpoguide の 2 つのリポジトリに分かれます。同じ部品を使う 2 本目のアプリ CycleGuide（yorisoi-cycleguide）も、部品の使い回しの例として 5-5 で読みます。旅行で来た人向けの 3 本目のアプリ TabiGuide（旅行ガイド、yorisoi-tabiguide）は、散策ガイドと同じ歩くアプリの部品（kit-walk）で作られています。このチュートリアルでは、部品の分け方として 5-5 で、クローズドテストへの参加として 10-6 で出てきます。
+SanpoGuide（Android アプリ）と yorisoi-console（チャンネル管理システム）の 2 つのシステムを、そこで使われている技術を題材に学ぶチュートリアルです。SanpoGuide のアプリ側は yorisoi-platform と yorisoi-sanpoguide の 2 つのリポジトリに分かれます。コードのほとんどは yorisoi-platform の共有の部品（とくに歩くアプリの部品 kit-walk）にあり、yorisoi-sanpoguide に残るのはアプリの入口・アプリごとの値・プロンプト・パックです。同じ部品を使う 2 本目のアプリ CycleGuide（yorisoi-cycleguide）も、部品の使い回しの例として 5-5 で読みます。旅行で来た人向けの 3 本目のアプリ TabiGuide（旅行ガイド、yorisoi-tabiguide）は、散策ガイドと同じ歩くアプリの部品（kit-walk）で作られています。このチュートリアルでは、部品の分け方として 5-5 で、クローズドテストへの参加として 10-6 で出てきます。
 
-> SanpoGuide のアプリ側は、**yorisoi-platform**（エコシステム共通の方針・契約・共有部品）と **yorisoi-sanpoguide**（Android アプリとアプリ固有の文書）の 2 つのリポジトリに分かれています。第三のリポジトリ **yorisoi-console** は、チャンネル管理システムを実装します。このチュートリアルは学習用の説明であり正本ではありません。共通ルールは platform の方針・契約、console の実装判断は console の文書、アプリ固有の動作は SanpoGuide のコードと文書を参照してください。
+> SanpoGuide のアプリ側は、**yorisoi-platform**（エコシステム共通の方針・契約と、散歩の動きまで含む共有部品）と **yorisoi-sanpoguide**（Android アプリの入口・アプリごとの値・プロンプト・パックと、アプリ固有の文書）の 2 つのリポジトリに分かれています。第三のリポジトリ **yorisoi-console** は、チャンネル管理システムを実装します。このチュートリアルは学習用の説明であり正本ではありません。共通ルールは platform の方針・契約、console の実装判断は console の文書、アプリ固有の動作は SanpoGuide の文書と、kit-walk を含む共有部品のコードを参照してください。
 
 ## このチュートリアルの考え方
 
