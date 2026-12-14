@@ -32,7 +32,7 @@ Android の画面は **メインスレッド** という 1 本の流れで描か
 
 ## suspend 関数
 
-散策ガイドの AI の呼び出し（[GuideRepository.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/guide/GuideRepository.kt)）は、こう宣言されています。
+散策ガイドの AI の呼び出し（[GuideRepository.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/guide/GuideRepository.kt)）は、こう宣言されています。
 
 ```kotlin
 suspend fun guideFor(poi: Poi, distanceM: Int?, channel: Station, grounds: List<Ground> = emptyList(), mood: Mood? = null): String
@@ -44,7 +44,7 @@ suspend fun guideFor(poi: Poi, distanceM: Int?, channel: Station, grounds: List<
 - 返事が来たら、止まったところから続きを実行する
 - 呼ぶ側から見ると、普通の関数のように結果（`String`）が返ってくる
 
-[MainViewModel.select](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/ui/MainViewModel.kt) を思い出してください（[2-2](../02-compose/02-state-viewmodel.md)）。`guideFor` は、間に入る `narration`（`suspend` 関数）を通して呼ばれます。
+[MainViewModel.select](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/ui/MainViewModel.kt) を思い出してください（[2-2](../02-compose/02-state-viewmodel.md)）。`guideFor` は、間に入る `narration`（`suspend` 関数）を通して呼ばれます。
 
 ```kotlin
 viewModelScope.launch {
@@ -90,7 +90,7 @@ val result = try {
 
 ### 散歩の後片付けは appScope で
 
-[WalkService.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/walk/WalkService.kt) の、散歩の記録を保存するところです。
+[WalkService.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/service/WalkService.kt) の、散歩の記録を保存するところです。
 
 ```kotlin
 /** Saves the walk so far, in the app scope so a stopping service doesn't cut the write short. */

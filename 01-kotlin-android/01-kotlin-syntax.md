@@ -8,7 +8,7 @@
 - Java や JavaScript・TypeScript との違い
 - とくに大事な **null 安全** と、`!!` の危うさ
 
-文法を網羅はしません。散策ガイドに実際に出てくる書き方を、実際のコードで見ていきます。
+文法を網羅はしません。散策ガイドに実際に出てくる書き方を、実際のコードで見ていきます。散策ガイドの中身（話の決め方・設定・画面など）の多くは、旅行ガイド（TabiGuide）と共有するキット **kit-walk**（yorisoi-platform）にあります。この章のコードも、ほとんどが kit-walk のものです（[0-4](../00-overview/04-reading-the-repos.md)）。
 
 ## Kotlin とは
 
@@ -46,7 +46,7 @@ fun distanceLabel(meters: Int) = "${meters}m"
 - `"${式}"` で文字列に値を埋め込めます。変数 1 つなら `"$name"` でも書けます
 - 引数には **既定値** を付けられ、呼ぶときに **名前で指定** もできます
 
-実際のコード（[FacilityAdvisorTest.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/test/java/io/github/duwenji/yorisoi/sanpoguide/companion/FacilityAdvisorTest.kt)）:
+実際のコード（[FacilityAdvisorTest.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/test/kotlin/io/github/duwenji/yorisoi/kit/walk/companion/FacilityAdvisorTest.kt)）:
 
 ```kotlin
 private fun pick(
@@ -117,7 +117,7 @@ fun distanceFrom(location: Location): Float {
 
 形があれば（`shape` が null でなければ）境界までの距離を返し、なければ中心の点までの距離を計算します。`let` のブロックの中では、null でないと分かった値を `it` で受け取ります。
 
-[Thresholds](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/settings/Threshold.kt) の `get` から:
+[Thresholds](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/settings/Threshold.kt) の `get` から:
 
 ```kotlin
 operator fun get(t: Threshold): Int = (values[t] ?: t.default).coerceIn(t.min, t.max)
@@ -145,7 +145,7 @@ data class Facility(val id: String, val kind: FacilityKind, val lat: Double, val
 - 中身を表示する `toString()`（`Facility(id=t, kind=TOILETS, …)`）
 - 一部だけ変えた写しを作る `copy`
 
-`copy` は散策ガイドでよく使われます。[Thresholds](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/settings/Threshold.kt) の `with`:
+`copy` は散策ガイドでよく使われます。[Thresholds](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/settings/Threshold.kt) の `with`:
 
 ```kotlin
 fun with(t: Threshold, value: Int) = copy(values = values + (t to value))
@@ -176,7 +176,7 @@ enum class Season(val label: String) {
 
 値ごとに、画面やプロンプトに出す日本語（`label`）を持っています。`entries` と書くと全部の値の一覧が取れます。
 
-設定のしきい値（[Threshold.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/settings/Threshold.kt)）も enum で、項目ごとに見出し・単位・既定値・範囲を持っています。設定画面は、この一覧から自動で作られます。
+設定のしきい値（[Threshold.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/settings/Threshold.kt)）も enum で、項目ごとに見出し・単位・既定値・範囲を持っています。設定画面は、この一覧から自動で作られます。
 
 ### `companion object` と `object`
 
@@ -185,7 +185,7 @@ enum class Season(val label: String) {
 
 ### sealed: 種類が決まっている型
 
-「散歩で起きたこと」には、開始・再訪・休憩・天気の急変・終了…と決まった種類があります。[WalkCompanion.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/companion/WalkCompanion.kt):
+「散歩で起きたこと」には、開始・再訪・休憩・天気の急変・終了…と決まった種類があります。[WalkCompanion.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/companion/WalkCompanion.kt):
 
 ```kotlin
 sealed interface TalkEvent {
@@ -197,6 +197,8 @@ sealed interface TalkEvent {
     data class WeatherTurn(val change: WeatherChange) : TalkEvent
     data class NearFacility(val advice: FacilityAdvice, val direction: String?) : TalkEvent
     data class Finish(val walk: WalkRecord) : TalkEvent
+    data class Preview(val poi: Poi, val distanceM: Int, val direction: String?) : TalkEvent
+    // … 催しの予告（EventPreview）・雑談（Chat・Chats）
 }
 ```
 
@@ -208,20 +210,23 @@ sealed interface TalkEvent {
 
 ```kotlin
 private fun kindOf(event: TalkEvent) = when (event) {
-    TalkEvent.Start -> Prompts.Event.START
-    is TalkEvent.Revisit -> Prompts.Event.REVISIT
-    TalkEvent.Milestone -> Prompts.Event.MILESTONE
-    is TalkEvent.Rest -> Prompts.Event.REST
-    is TalkEvent.Sunset -> Prompts.Event.SUNSET
-    is TalkEvent.WeatherTurn -> Prompts.Event.WEATHER_CHANGE
-    is TalkEvent.NearFacility -> Prompts.Event.FACILITY
-    is TalkEvent.Finish -> Prompts.Event.FINISH
+    TalkEvent.Start -> WalkPrompts.Event.START
+    is TalkEvent.Revisit -> WalkPrompts.Event.REVISIT
+    TalkEvent.Milestone -> WalkPrompts.Event.MILESTONE
+    is TalkEvent.Rest -> WalkPrompts.Event.REST
+    is TalkEvent.Sunset -> WalkPrompts.Event.SUNSET
+    is TalkEvent.WeatherTurn -> WalkPrompts.Event.WEATHER_CHANGE
+    is TalkEvent.NearFacility -> WalkPrompts.Event.FACILITY
+    is TalkEvent.Finish -> WalkPrompts.Event.FINISH
+    is TalkEvent.Preview -> WalkPrompts.Event.PREVIEW
+    is TalkEvent.EventPreview -> WalkPrompts.Event.EVENT_PREVIEW
+    is TalkEvent.Chat, is TalkEvent.Chats -> WalkPrompts.Event.CHAT
 }
 ```
 
 `TalkEvent` が `sealed` なので、コンパイラは種類が全部でいくつあるか知っています。**1 つでも書き忘れるとコンパイルエラー** になります。新しい種類の出来事を足したとき、扱いを書き忘れた場所をコンパイラが全部教えてくれます。`else` を書かないのはそのためです（`else` を書くと、この確認が働かなくなります）。
 
-`is TalkEvent.Revisit` は「`Revisit` 型なら」という意味で、その枝の中では `event` を `Revisit` として使えます（スマートキャスト）。
+`is TalkEvent.Chat, is TalkEvent.Chats` のように、`,` で区切ると 1 つの枝で複数の種類を受けられます。`is TalkEvent.Revisit` は「`Revisit` 型なら」という意味で、その枝の中では `event` を `Revisit` として使えます（スマートキャスト）。
 
 ## ラムダとコレクション
 
@@ -247,17 +252,23 @@ JavaScript の `array.filter(x => …).map(x => …)` とほぼ同じ感覚で�
 | `x.apply { … }` | `this`（省略できる） | x 自身 | 作ったオブジェクトの設定をまとめる |
 | `x.run { … }` | `this` | ブロックの結果 | オブジェクトを使って値を計算する |
 
-[SanpoApp.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/SanpoApp.kt) の `apply`:
+[WalkApplication.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/app/WalkApplication.kt)（散策ガイドの `SanpoApp` が継ぐ `Application`）の `apply`:
 
 ```kotlin
 getSystemService(NotificationManager::class.java).apply {
-    createNotificationChannel(NotificationChannel(CHANNEL_WALK, "散策モード", NotificationManager.IMPORTANCE_LOW))
-    createNotificationChannel(NotificationChannel(CHANNEL_SPOT, "スポット案内", NotificationManager.IMPORTANCE_HIGH))
+    createNotificationChannel(
+        NotificationChannel(CHANNEL_CUE, texts.getString(R.string.notif_channel_cue), NotificationManager.IMPORTANCE_HIGH).apply {
+            description = texts.getString(R.string.notif_channel_cue_note)
+        }
+    )
+    createNotificationChannel(
+        NotificationChannel(CHANNEL_WALK, texts.getString(R.string.notif_channel_walk), NotificationManager.IMPORTANCE_LOW)
+    )
     // …
 }
 ```
 
-ブロックの中では `this` が `NotificationManager` なので、`manager.createNotificationChannel(…)` の `manager.` を省けます。
+ブロックの中では `this` が `NotificationManager` なので、`manager.createNotificationChannel(…)` の `manager.` を省けます。内側の `NotificationChannel(…).apply { description = … }` も同じ形で、作った通知のチャンネルに説明を付けてから渡しています。
 
 ## 拡張関数
 
@@ -283,20 +294,20 @@ private fun JSONObject.str(key: String): String? = if (has(key) && !isNull(key))
 
 ## ハンズオン: 散策ガイドのテストを動かして壊す
 
-散策ガイドの「施設の案内」の判定（[FacilityAdvisor.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/companion/FacilityAdvisor.kt)）には、Android に依存しない単体テストがあります。
+散策ガイドの「施設の案内」の判定（kit-walk の [FacilityAdvisor.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/companion/FacilityAdvisor.kt)）には、Android に依存しない単体テストがあります。
 
 ### 1. テストを流す
 
 ```sh
-cd /c/Dev/apps/yorisoi-sanpoguide
-./gradlew :app:testDebugUnitTest --tests '*FacilityAdvisorTest*'
+cd /c/Dev/apps/yorisoi-platform
+./gradlew :kit-walk:testDebugUnitTest --tests '*FacilityAdvisorTest*'
 ```
 
 `BUILD SUCCESSFUL` になれば、8 件のテストが通っています。
 
 ### 2. テストを読む
 
-[FacilityAdvisorTest.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/test/java/io/github/duwenji/yorisoi/sanpoguide/companion/FacilityAdvisorTest.kt) を開き、この章の文法を探してみてください。
+[FacilityAdvisorTest.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/test/kotlin/io/github/duwenji/yorisoi/kit/walk/companion/FacilityAdvisorTest.kt) を開き、この章の文法を探してみてください。
 
 ```kotlin
 @Test
@@ -314,26 +325,31 @@ fun `a close toilet comes up after walking a while`() {
 
 ### 3. 既定値を変えて、壊す
 
-[Threshold.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/settings/Threshold.kt) で、トイレを案内する距離の既定値を探します。
+[Threshold.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/settings/Threshold.kt) で、トイレを案内する距離の既定値を探します。
 
 ```kotlin
-TOILET_RADIUS_M("トイレの案内", "案内する距離", "m", 100, 20, 500),
+TOILET_RADIUS_M(
+    Words("トイレの案内", "Toilets", "厕所提示", "화장실 안내"),
+    Words("案内する距離", "Distance told about", "提示的距离", "안내할 거리"),
+    Words("m", "m", "m", "m"),
+    100, 20, 500,
+),
 ```
 
-`100` を `80` に変えて保存し、もう一度テストを流します。
+見出し・項目・単位は、4 つの言語（日本語・英語・中国語・韓国語）の言い方を `Words` で持っています。続く 3 つの数が、既定値・最小・最大です。`100` を `80` に変えて保存し、もう一度テストを流します。
 
 ```
 8 tests completed, 1 failed
 ```
 
-レポート（`app/build/reports/tests/testDebugUnitTest/index.html`）を開くと、`a close toilet comes up after walking a while` が **NullPointerException** で落ちています。
+レポート（`kit-walk/build/reports/tests/testDebugUnitTest/index.html`）を開くと、`a close toilet comes up after walking a while` が **NullPointerException** で落ちています。
 
 案内する距離が 80m になったので、90m 先のトイレは案内されなくなり、`pick(…)` が null を返しました。そこに `!!` が付いていたので、その場で落ちたのです。`!!` が「null ならここで落ちる」という宣言であることが、よく分かる例です。
 
 ### 4. 元に戻す
 
 ```sh
-git checkout -- app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/settings/Threshold.kt
+git checkout -- kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/settings/Threshold.kt
 git status
 ```
 

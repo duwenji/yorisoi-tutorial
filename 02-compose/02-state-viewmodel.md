@@ -60,7 +60,7 @@ ViewModel は、状態を `StateFlow` で画面に見せます。
 - 値が変わると、集めている（`collect` している）側に新しい値が届く
 - **同じ値を入れても知らせない**（data class なら中身で比べる）
 
-[MainViewModel.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/ui/MainViewModel.kt) の、選んだスポットの状態です。
+[MainViewModel.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/ui/MainViewModel.kt) の、選んだスポットの状態です。
 
 ```kotlin
 private val _selected = MutableStateFlow<SelectedSpot?>(null)
@@ -139,7 +139,7 @@ private fun updateSelected(item: SpotItem, change: (SelectedSpot) -> SelectedSpo
 
 ## Compose で受け取る
 
-[MainScreen.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/ui/MainScreen.kt) の冒頭です。
+[MainScreen.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/ui/MainScreen.kt) の冒頭です。
 
 ```kotlin
 @Composable
@@ -266,7 +266,7 @@ val current: StateFlow<Station> = combine(choice, list) { c, l -> select(c, l) }
 
 ## 下書きを持つ: 設定画面
 
-設定画面は、上部の「保存」を押すまで変更を反映しません。[SettingsViewModel.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/ui/SettingsViewModel.kt):
+設定画面は、上部の「保存」を押すまで変更を反映しません。[SettingsViewModel.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/ui/SettingsViewModel.kt):
 
 ```kotlin
 /** Edits a draft of the settings; nothing is persisted until [save], apart from developer mode and clearing the spot cache. */
@@ -305,7 +305,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
 ### 保存しないで戻るときに確かめる
 
-下書きがあると、「変えたのに保存しないで戻ってしまう」ことが起きます。[SettingsScreen.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/ui/SettingsScreen.kt) は、戻る前に確かめます。
+下書きがあると、「変えたのに保存しないで戻ってしまう」ことが起きます。[SettingsScreen.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/ui/SettingsScreen.kt) は、戻る前に確かめます。
 
 ```kotlin
 var askLeave by rememberSaveable { mutableStateOf(false) }

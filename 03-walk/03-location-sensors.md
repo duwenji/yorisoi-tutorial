@@ -27,11 +27,11 @@ Android の端末は、いくつかの方法で位置を知ります。
 private val fused by lazy { LocationServices.getFusedLocationProviderClient(this) }
 ```
 
-`by lazy` は「最初に使われたときに作る」という意味です（[WalkService.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/walk/WalkService.kt)）。
+`by lazy` は「最初に使われたときに作る」という意味です（[WalkService.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/service/WalkService.kt)）。
 
 ### 今の位置を 1 回: 画面
 
-メイン画面の「周辺を再検索」では、今の位置を 1 回だけ取ります（[MainViewModel.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/ui/MainViewModel.kt) の `refresh`）。
+メイン画面の「周辺を再検索」では、今の位置を 1 回だけ取ります（[MainViewModel.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/ui/MainViewModel.kt) の `refresh`）。
 
 ```kotlin
 val loc = fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null).await()
@@ -123,7 +123,7 @@ private fun onLocation(location: Location) {
 
 ## GPS の揺れを持ち込まない
 
-GPS の位置は、止まっていても数 m〜十数 m 揺れます。揺れをそのまま足すと、立っているだけで距離が増えていきます。[WalkSession.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/companion/WalkSession.kt) は、3 つの工夫で揺れを除いています。
+GPS の位置は、止まっていても数 m〜十数 m 揺れます。揺れをそのまま足すと、立っているだけで距離が増えていきます。[WalkSession.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/companion/WalkSession.kt) は、3 つの工夫で揺れを除いています。
 
 ```kotlin
 /** Adds movement to the distance, ignoring GPS jitter and poor fixes. */

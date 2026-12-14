@@ -274,7 +274,7 @@ flowchart LR
 
 ### アプリの側: 「調べた話」として話す
 
-散策ガイドでは、[agent/WalkResearch.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/agent/WalkResearch.kt) がアプリの事実（天気・催し・スポット）を道具の形に写して準備を頼み、できた筋を持ちます。筋の段は、雑談の話題 `ChatTopic.RESEARCHED`（「調べた話」）として、1 回の番に 1 段ずつ話します（A-39）。筋で話す暦と催しは、暦・催しの話題からは外し、同じことを 2 度話しません（A-40）。
+散策ガイドでは、[agent/WalkResearch.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-app/src/main/java/io/github/duwenji/yorisoi/kit/app/Research.kt) がアプリの事実（天気・催し・スポット）を道具の形に写して準備を頼み、できた筋を持ちます。筋の段は、雑談の話題 `ChatTopic.RESEARCHED`（「調べた話」）として、1 回の番に 1 段ずつ話します（A-39）。筋で話す暦と催しは、暦・催しの話題からは外し、同じことを 2 度話しません（A-40）。
 
 話し手のプロンプトには変数 `thread`（話題・何段目か・事実と出どころ・つなぎ）を渡します。出どころが国・都道府県・市区町村なら事実として、観光協会・団体なら「〜と紹介されていました」と言い切らずに話し、画面には出典を出します（A-30・A-31）。CycleGuide も同じキットを使い、走り始めに準備します。
 

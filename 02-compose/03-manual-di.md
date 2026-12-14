@@ -127,7 +127,7 @@ fun `an expired list stops its channels and is said once`() {
 
 ## 関数を渡す: Narration と WalkCompanion
 
-依存は、オブジェクトだけでなく **関数** でも渡せます。[Narration.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/material/Narration.kt) は、散歩と画面が使う素材（解説・話しかけ・写真・背景音）を、素材の出どころ（`Producers`）に頼む部品です。
+依存は、オブジェクトだけでなく **関数** でも渡せます。[Narration.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/material/Narration.kt) は、散歩と画面が使う素材（解説・話しかけ・写真・背景音）を、素材の出どころ（`Producers`）に頼む部品です。
 
 ```kotlin
 class Narration(private val producers: Producers, private val station: () -> Station, private val mood: () -> Mood? = { null }) {
@@ -139,7 +139,7 @@ class Narration(private val producers: Producers, private val station: () -> Sta
 
 `station: () -> Station` は「呼ぶと今のチャンネルを返す関数」です。チャンネルそのもの（`Station`）を渡さないのは、**チャンネルは散歩の途中でも変わる** からです。値を渡すと、作ったときのチャンネルに固定されてしまいます。関数を渡せば、頼むたびに **その時点の** チャンネルを聞けます。聞いたチャンネルは要求の文脈（`walkContext` が作る `MaterialContext`）に入れて渡すので、その先の部品（AI の解説を作る `GuideRepository.guideFor` など）は、チャンネルを引数で受け取るだけです。「今のチャンネルを聞く」のは `Narration` の 1 か所に決まっています。
 
-[WalkCompanion.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/companion/WalkCompanion.kt) も、同じように関数を受け取ります。
+[WalkCompanion.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/companion/WalkCompanion.kt) も、同じように関数を受け取ります。
 
 ```kotlin
 class WalkCompanion(
