@@ -72,7 +72,7 @@ Compose は、Composable が読んでいるデータが変わると、その Com
 
 ## CompanionCard を読む
 
-散策中、地図の上に浮かぶ「話しかけのカード」が [CompanionCard.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/ui/CompanionCard.kt) です。150 行ほどの中に、この章の要素が全部入っています。
+散策中、地図の上に浮かぶ「話しかけのカード」が [CompanionCard.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-ui/src/main/java/io/github/duwenji/yorisoi/kit/ui/CompanionCard.kt) です。150 行ほどの中に、この章の要素が全部入っています。
 
 ```kotlin
 @Composable

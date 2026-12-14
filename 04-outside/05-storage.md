@@ -17,9 +17,9 @@
 
 | 保存するもの | 置き場所 | 形 | 部品 |
 |---|---|---|---|
-| 設定（AI のサービス、チャンネル、雰囲気、しきい値…） | SharedPreferences `guide_settings` | 「キー=値」 | [SettingsRepository.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/settings/SettingsRepository.kt) |
+| 設定（AI のサービス、チャンネル、雰囲気、しきい値…） | SharedPreferences `guide_settings` | 「キー=値」 | [SettingsRepository.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/settings/SettingsRepository.kt) |
 | API キー（AI、Google Maps） | 同じ SharedPreferences | **暗号化した文字列** | [KeyCipher.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-llm/src/main/java/io/github/duwenji/yorisoi/kit/llm/KeyCipher.kt) |
-| 散歩の記録（最大 500 回） | `files/walk_history.json` | JSON のファイル | [HistoryStore.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/history/HistoryStore.kt) |
+| 散歩の記録（最大 500 回） | `files/walk_history.json` | JSON のファイル | [HistoryStore.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/history/HistoryStore.kt) |
 | 第三者のチャンネルの状態 | `files/channels/state.json` | JSON のファイル | [ChannelStore.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-channel/src/main/kotlin/io/github/duwenji/yorisoi/kit/channel/remote/ChannelStore.kt) |
 | 第三者のチャンネルのパッケージ | `files/channels/pkg/{SHA-256}.zip` | ZIP のファイル | 同上 |
 | 自分のキーで今日 AI を呼んだ回数 | SharedPreferences `ai_usage` | 「キー=値」 | [AiUsage.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-llm/src/main/java/io/github/duwenji/yorisoi/kit/llm/AiUsage.kt) |
@@ -35,7 +35,7 @@
 
 **SharedPreferences** は、「キー=値」の小さなデータを保存する Android の仕組みです。中身は XML のファイルで、アプリの起動時に読み込まれます。
 
-[SettingsRepository.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/settings/SettingsRepository.kt):
+[SettingsRepository.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/settings/SettingsRepository.kt):
 
 ```kotlin
 class SettingsRepository(context: Context) {
@@ -94,7 +94,7 @@ SharedPreferences のキー（`guide_settings` のファイル名、`station_{id
 
 ## 散歩の記録: JSON のファイル
 
-[HistoryStore.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/history/HistoryStore.kt):
+[HistoryStore.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/history/HistoryStore.kt):
 
 ```kotlin
 /**
@@ -216,7 +216,7 @@ internal object WalkJson {
 
 公開したあとで項目を **足す** ときは、前の版が保存した記録にはその項目がありません。そのときは、足した項目を `opt…` や `has` で読み、なければ空や null として扱います。第 6 部の API-CHANNEL-LIST の「知らない項目は無視する。項目の追加は互換性のある変更」と同じ考え方を、端末の中のデータにも当てはめます。
 
-テスト（[WalkJsonTest.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/test/java/io/github/duwenji/yorisoi/sanpoguide/history/WalkJsonTest.kt)）は、書いて読み直すと同じものに戻ることを確かめています。
+テスト（[WalkJsonTest.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/test/kotlin/io/github/duwenji/yorisoi/kit/walk/history/WalkJsonTest.kt)）は、書いて読み直すと同じものに戻ることを確かめています。
 
 ```kotlin
 @Test
@@ -302,7 +302,7 @@ fun event(type: String, fields: List<Pair<String, Any?>>) {
 
 - **1 行に 1 つの JSON**（JSON Lines、`.jsonl`）で、ファイルの最後に **足していく** だけです。散歩の記録（`walk_history.json`）のように全体を書き直さないので、出来事が多くても軽く済みます。途中で落ちて最後の行が欠けても、読むときにその行だけを飛ばします
 - 書くのは、ただ 1 つのスレッド（`newSingleThreadExecutor`）です。書く順番が出来事の順番のまま保たれ、散歩の判断（メインのスレッド）はファイルを待ちません
-- 残すのは最近の 30 回の散歩だけで、端末の外には送りません。開発者が記録の画面から書き出したときだけ、外に出ます（[WalkExport.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/diagnostics/WalkExport.kt)）
+- 残すのは最近の 30 回の散歩だけで、端末の外には送りません。開発者が記録の画面から書き出したときだけ、外に出ます（[WalkExport.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/diagnostics/WalkExport.kt)）
 - 素の JVM のキットなので、CycleGuide も同じ部品で走行を記録します。どんな出来事を書くかは、アプリが決めます（`startType = "walk_start"` など）
 
 ## API キーを暗号化する: Android Keystore
@@ -401,7 +401,7 @@ cd /c/Dev/apps/yorisoi-sanpoguide
 
 ### 2. 読む側の名前だけ変えてみる
 
-[HistoryStore.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/history/HistoryStore.kt) の `WalkJson.fromJson` で、
+[HistoryStore.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/history/HistoryStore.kt) の `WalkJson.fromJson` で、
 
 ```kotlin
 val stations = o.getJSONArray("stations")

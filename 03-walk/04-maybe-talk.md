@@ -12,7 +12,7 @@
 
 ## maybeTalk はいつ呼ばれるか
 
-[WalkService.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/walk/WalkService.kt) の `maybeTalk()` は、次の 3 つのときに呼ばれます。
+[WalkService.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/service/WalkService.kt) の `maybeTalk()` は、次の 3 つのときに呼ばれます。
 
 | きっかけ | 場所 | 章 |
 |---|---|---|
@@ -22,7 +22,7 @@
 
 呼ばれるたびに、「今、話すべきことがあるか」を上から順に調べ、**最初に当たった 1 つだけ** を話します。何も当たらなければ、何も話しません。
 
-調べるのは `maybeTalk` 自身ではなく、[TalkDecider.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/companion/TalkDecider.kt) の `TalkDecider` です。判断は、場面ごとにテストできるよう `maybeTalk` の外に出してあります。
+調べるのは `maybeTalk` 自身ではなく、[TalkDecider.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/companion/TalkDecider.kt) の `TalkDecider` です。判断は、場面ごとにテストできるよう `maybeTalk` の外に出してあります。
 
 ## 全体の流れ
 
@@ -266,7 +266,7 @@ Rule("sunset", safety = true) { s ->
 },
 ```
 
-`in 5..30` は「5 以上 30 以下」という範囲の判定です。コメントの "an empty range if the settings cross" に注目してください。設定で「何分前から」（30）より「何分前を過ぎたら知らせない」（5）を大きくしてしまうと、`35..30` のような **空の範囲** になり、何も当たりません。設定画面がこの組み合わせを保存させないのは、このためです（[Threshold.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/settings/Threshold.kt) の `conflicts`）。
+`in 5..30` は「5 以上 30 以下」という範囲の判定です。コメントの "an empty range if the settings cross" に注目してください。設定で「何分前から」（30）より「何分前を過ぎたら知らせない」（5）を大きくしてしまうと、`35..30` のような **空の範囲** になり、何も当たりません。設定画面がこの組み合わせを保存させないのは、このためです（[Threshold.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/settings/Threshold.kt) の `conflicts`）。
 
 ### ここから黙る時間を守る
 
@@ -316,7 +316,7 @@ Rule("sunset", safety = true) { s ->
 
 ### 雑談の話題: ChatTopic
 
-雑談が毎回天気の話にならないよう、話題はアプリが順番に選びます（[ChatTopic.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/companion/ChatTopic.kt)、platform REQ-NEARBY-TALK F-15）。
+雑談が毎回天気の話にならないよう、話題はアプリが順番に選びます（[ChatTopic.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-companion/src/main/kotlin/io/github/duwenji/yorisoi/kit/companion/ChatTopic.kt)、platform REQ-NEARBY-TALK F-15）。
 
 | 話題 | 作り方 |
 |---|---|
@@ -354,7 +354,7 @@ val facts = koyomi.on(LocalDate.now(ZoneOffset.ofHours(9)))
 
 ### 話しかけの頻度: TalkLevel
 
-間隔の長さは、チャンネルの「話しかけの頻度」で決まります。黙る時間（`silenceMs`）は、話し始めからではなく、話し終わってから数えます。話し始めから数えると、長い解説のあとと短い雑談のあとで、黙っている時間が 1 分近く違ってしまうからです。話し終わりは、`WalkSession.noteAir` が 3 秒ごとの判定でオンエアが空いたのに気づいた時刻です（[TalkLevel.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/settings/TalkLevel.kt)）。
+間隔の長さは、チャンネルの「話しかけの頻度」で決まります。黙る時間（`silenceMs`）は、話し始めからではなく、話し終わってから数えます。話し始めから数えると、長い解説のあとと短い雑談のあとで、黙っている時間が 1 分近く違ってしまうからです。話し終わりは、`WalkSession.noteAir` が 3 秒ごとの判定でオンエアが空いたのに気づいた時刻です（[TalkLevel.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/settings/TalkLevel.kt)）。
 
 ```kotlin
 enum class TalkLevel(
@@ -427,7 +427,7 @@ object WeatherChangeDetector {
 }
 ```
 
-どこまで先を見るか（`lookaheadMs`）と、どれだけ降れば強い雨か（`heavyMmPerHour`）は、使う側が渡します。散策ガイドは、設定のしきい値から渡す小さな関数を自分の側に持っています（[WeatherChange.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/companion/WeatherChange.kt)）。`TalkDecider` が呼んでいる `WeatherChangeDetector.detect(it, s.now, s.limits)` は、この拡張関数です。
+どこまで先を見るか（`lookaheadMs`）と、どれだけ降れば強い雨か（`heavyMmPerHour`）は、使う側が渡します。散策ガイドは、設定のしきい値から渡す小さな関数を自分の側に持っています（[WeatherChange.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/weather/WeatherChange.kt)）。`TalkDecider` が呼んでいる `WeatherChangeDetector.detect(it, s.now, s.limits)` は、この拡張関数です。
 
 ```kotlin
 /** A change for the worse coming soon, as the settings set the lookahead and heavy rain (platform kit-geo). */

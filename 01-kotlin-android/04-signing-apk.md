@@ -63,11 +63,11 @@ android {
     buildTypes {
         debug {
             buildConfigField("String", "AI_RELAY_URL", "\"https://teevxbmiaj.execute-api.ap-northeast-1.amazonaws.com/api/\"")
-            // … タイル・スタジオの URL、Play Integrity のプロジェクト番号（0）…
+            // … タイル・スタジオ・チャンネル・リストの URL、Play Integrity のプロジェクト番号（0）…
         }
         release {
             buildConfigField("String", "AI_RELAY_URL", "\"https://relay.yorisoi-guide.com/\"")
-            // … タイル・スタジオの URL、Play Integrity のプロジェクト番号 …
+            // … タイル・スタジオ・チャンネル・リストの URL、Play Integrity のプロジェクト番号 …
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
