@@ -2,7 +2,7 @@
 
 [目次](../README.md) ＞ 第 10 部 ＞ 10-6
 
-この章は、散策ガイド（SanpoGuide）と CycleGuide のクローズドテストに参加する人のための手順です。開発の知識は要りません。テスターに案内を送るときは、この章の URL を渡してください。
+この章は、散策ガイド（SanpoGuide）・CycleGuide・旅行ガイド（TabiGuide）のクローズドテストに参加する人のための手順です。開発の知識は要りません。テスターに案内を送るときは、この章の URL を渡してください。
 
 ## この章で学ぶこと
 
@@ -16,7 +16,7 @@
 - 端末の Play ストアで使っている Google アカウント
 - ブラウザ（パソコンでも端末でもよい）
 
-クローズドテストのテスターは、Google グループ **yorisoi-guide@googlegroups.com** のメンバーです。グループに入ったアカウントが、そのまま両方のアプリのテスターになります。運営にメールアドレスを伝える必要はありません。
+クローズドテストのテスターは、Google グループ **yorisoi-guide@googlegroups.com** のメンバーです。グループに入ったアカウントが、そのまま 3 つのアプリのテスターになります。運営にメールアドレスを伝える必要はありません。
 
 グループに入っていないアカウントでは、テスト参加のページを開いても参加できません。端末に Google アカウントが複数あるときは、**Play ストアで使っているアカウント** でグループに入ってください。
 
@@ -35,10 +35,12 @@
 | グループのページ | https://groups.google.com/g/yorisoi-guide |
 | テスト参加のページ（散策ガイド） | https://play.google.com/apps/testing/io.github.duwenji.yorisoi.sanpoguide |
 | テスト参加のページ（CycleGuide） | https://play.google.com/apps/testing/io.github.duwenji.yorisoi.cycleguide |
+| テスト参加のページ（旅行ガイド） | https://play.google.com/apps/testing/io.github.duwenji.yorisoi.tabiguide |
 | ストアのページ（散策ガイド） | https://play.google.com/store/apps/details?id=io.github.duwenji.yorisoi.sanpoguide |
 | ストアのページ（CycleGuide） | https://play.google.com/store/apps/details?id=io.github.duwenji.yorisoi.cycleguide |
+| ストアのページ（旅行ガイド） | https://play.google.com/store/apps/details?id=io.github.duwenji.yorisoi.tabiguide |
 
-アプリは、どちらか一方だけでも、両方でも参加できます。テスト参加のページとストアのページの手順は、アプリごとに同じです。
+アプリは、1 つだけでも、いくつでも参加できます。テスト参加のページとストアのページの手順は、アプリごとに同じです。
 
 ## 参加の手順
 
@@ -73,7 +75,7 @@ flowchart LR
 ## テストの間にお願いしたいこと
 
 - **14 日以上、テスターのままでいる**: 新しいアプリを一般に公開するには、12 人以上が 14 日以上続けてテストに参加している必要があります（[10-2](02-tracks.md)）。途中で抜けたり、アプリを消したりしないでください
-- **ときどき使う**: 散策や走行を何度か試してください。使った様子も、公開の前の確認になります
+- **ときどき使う**: 散策・走行・街歩きを何度か試してください。使った様子も、公開の前の確認になります
 - **気づいたことを知らせる**: ストアのページにある「デベロッパーに非公開でフィードバックを送信」から送れます。運営（contact@yorisoi-guide.com）に直接知らせてもかまいません。Google グループの宛先には、運営しか投稿できないので送れません
 - **グループのメール**: グループからのメールは、運営からのお知らせだけです。届かなくてよいときは、グループのページの [メンバーシップの設定] でメールの受け取りを「メールなし」にできます。グループからは抜けないでください（抜けるとテスターでなくなります）
 - **更新を入れる**: 新しい版は、Play ストアから自動で、または [更新] で届きます
