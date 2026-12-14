@@ -274,9 +274,9 @@ flowchart LR
 
 ### アプリの側: 「調べた話」として話す
 
-散策ガイドでは、[agent/WalkResearch.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-app/src/main/java/io/github/duwenji/yorisoi/kit/app/Research.kt) がアプリの事実（天気・催し・スポット）を道具の形に写して準備を頼み、できた筋を持ちます。筋の段は、雑談の話題 `ChatTopic.RESEARCHED`（「調べた話」）として、1 回の番に 1 段ずつ話します（A-39）。筋で話す暦と催しは、暦・催しの話題からは外し、同じことを 2 度話しません（A-40）。
+アプリの側は、kit-app の [Research.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-app/src/main/java/io/github/duwenji/yorisoi/kit/app/Research.kt) がアプリの事実（天気・催し・スポット）を道具の形に写して準備を頼み、できた筋を持ちます。散策ガイド・TabiGuide・CycleGuide が同じ部品を使います。筋の段は、雑談の話題 `ChatTopic.RESEARCHED`（「調べた話」）として、1 回の番に 1 段ずつ話します（A-39）。どの段が次かは kit-agent の `StepTurns` が数え、筋を作り直しても、一度話した結果の文はほかの筋からもう一度話しません。筋で話す暦と催しは、暦・催しの話題からは外し、同じことを 2 度話しません（A-40）。
 
-話し手のプロンプトには変数 `thread`（話題・何段目か・事実と出どころ・つなぎ）を渡します。出どころが国・都道府県・市区町村なら事実として、観光協会・団体なら「〜と紹介されていました」と言い切らずに話し、画面には出典を出します（A-30・A-31）。CycleGuide も同じキットを使い、走り始めに準備します。
+話し手のプロンプトには変数 `thread`（話題・何段目か・事実と出どころ・つなぎ）を渡します。この形は core-agent の `ThreadVars` が作るので、どのアプリも、管理システムの見本作り（[6-6](../06-trust/06-same-rules.md)）も、同じ入力を話し手に渡します。出どころが国・都道府県・市区町村なら事実として、観光協会・団体なら「〜と紹介されていました」と言い切らずに話し、画面には出典を出します（A-30・A-31）。CycleGuide も同じキットを使い、走り始めに準備します。
 
 ## チャンネルが方針を決める
 
@@ -314,7 +314,7 @@ cd ../yorisoi-platform
 ./gradlew :core-agent:test
 ```
 
-9 件のテストが通ります。
+13 件のテストが通ります（`CoreAgentTest` 12 件と `ThreadVarsTest` 1 件）。
 
 テストは [CoreAgentTest.kt](https://github.com/duwenji/yorisoi-platform/blob/main/core-agent/src/test/kotlin/io/github/duwenji/yorisoi/core/agent/CoreAgentTest.kt) にあります。2 つ読んでみてください。
 
@@ -323,7 +323,7 @@ cd ../yorisoi-platform
 
 2 つ目のテストは、`PreparerModel` が `fun interface` なので、ラムダ 1 つで偽物の AI を作れています。口を通して AI とつながる作りにすると、本物の AI なしで、ループの決まりをすべて確かめられます。
 
-試しに、[ThreadCheck.kt](https://github.com/duwenji/yorisoi-platform/blob/main/core-agent/src/main/kotlin/io/github/duwenji/yorisoi/core/agent/ThreadCheck.kt) の `MAX_BRIDGE = 30` を `5` に変えてテストを流すと、`a good thread is taken with the results' own text` が落ちます（「季節の進みとして」が 5 字を超え、つなぎが空になるため）。確かめたら元に戻します。
+試しに、[ThreadCheck.kt](https://github.com/duwenji/yorisoi-platform/blob/main/core-agent/src/main/kotlin/io/github/duwenji/yorisoi/core/agent/ThreadCheck.kt) の `MAX_BRIDGE = 30` を `5` に変えてテストを流すと、「13 tests completed, 3 failed」になります。`a good thread is taken with the results' own text` などが落ちます（「季節の進みとして」のようなつなぎが 5 字を超え、空になるため）。確かめたら元に戻します。
 
 ```sh
 git checkout -- core-agent/src/main/kotlin/io/github/duwenji/yorisoi/core/agent/ThreadCheck.kt

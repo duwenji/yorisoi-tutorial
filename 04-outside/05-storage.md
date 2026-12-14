@@ -24,10 +24,10 @@
 | 第三者のチャンネルのパッケージ | `files/channels/pkg/{SHA-256}.zip` | ZIP のファイル | 同上 |
 | 自分のキーで今日 AI を呼んだ回数 | SharedPreferences `ai_usage` | 「キー=値」 | [AiUsage.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-llm/src/main/java/io/github/duwenji/yorisoi/kit/llm/AiUsage.kt) |
 | 運営の AI のインストール ID とトークン | SharedPreferences `ai_relay` | 「キー=値」 | [OperatorAi.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-llm/src/main/java/io/github/duwenji/yorisoi/kit/llm/OperatorAi.kt) |
-| スポット検索の答え | `cache/spots/*.json` | 検索の答えをそのまま | [SpotCache.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/SpotCache.kt) |
+| スポット検索の答え・運営のスポットのタイル | `cache/spots/*.json`・`cache/spots/tiles/` | 検索の答え・タイルをそのまま | [SpotCache.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/SpotCache.kt) |
 | 散歩の詳しい記録（開発者モードだけ） | `files/diagnostics/{散歩の ID}.jsonl` | 1 行に 1 つの JSON | [SessionRecorder.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-companion/src/main/kotlin/io/github/duwenji/yorisoi/kit/companion/SessionRecorder.kt) |
 
-どれも **アプリ専用の領域**（ほかのアプリからは読めない）に置いています。さらにマニフェストで `android:allowBackup="false"` とし、端末のバックアップにも含めません（[1-3](../01-kotlin-android/03-android-components.md)）。README のとおり、散歩の記録は「端末内に保存」し、外には出しません。
+どれも **アプリ専用の領域**（ほかのアプリからは読めない）に置いています。さらにマニフェストで `android:allowBackup="false"` とし、Android 12 からの決まり（`dataExtractionRules`）でも除いて、端末のバックアップにも機種変更の引っ越しにも含めません（[1-3](../01-kotlin-android/03-android-components.md)）。README のとおり、散歩の記録は「端末内に保存」し、外には出しません。
 
 データベース（SQLite・Room）は使っていません。散歩の記録は最大 500 回で、全部読んでもメモリに収まり、検索も単純なので、JSON のファイル 1 つで足りるからです。
 
@@ -38,7 +38,7 @@
 [SettingsRepository.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/settings/SettingsRepository.kt):
 
 ```kotlin
-class SettingsRepository(context: Context) {
+class SettingsRepository(context: Context, /* … */) {
     private val prefs = context.getSharedPreferences("guide_settings", Context.MODE_PRIVATE)
 
     private val _settings = MutableStateFlow(load())
@@ -46,6 +46,7 @@ class SettingsRepository(context: Context) {
 
     fun save(settings: GuideSettings) {
         prefs.edit {
+            putString(KEY_AI_ROUTE, settings.aiRoute.name)
             putString(KEY_PROVIDER, settings.provider.name)
             putString(KEY_STATION, settings.stationId)
             putBoolean(KEY_MOOD, settings.moodEnabled)
@@ -88,7 +89,7 @@ Threshold.entries.forEach { t ->
 
 SharedPreferences のキー（`guide_settings` のファイル名、`station_{id}_{項目}` など）は、一度アプリを公開したら変えません。キーを変えると、新しい版は前の版が保存した値を見つけられず、散策者の設定が黙って初期値に戻ってしまうからです。
 
-形を変えなければならなくなったら、新しい版の起動時に「古いキーの値を読み、新しいキーに書き、古いキーを消す」処理（移行）を入れます。古いキーがなければ何もしないように書けば、起動のたびに呼んでも安全です。散策ガイドはまだ公開前なので、そうした移行の処理はありません。
+形を変えなければならなくなったら、新しい版の起動時に「古いキーの値を読み、新しいキーに書き、古いキーを消す」処理（移行）を入れます。古いキーがなければ何もしないように書けば、起動のたびに呼んでも安全です。散策ガイドは、これまでキーや形を変えずに来たので、そうした移行の処理はありません。
 
 キーの名前が変わっていないことは、テスト（[StoredNamesTest.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/test/java/io/github/duwenji/yorisoi/sanpoguide/settings/StoredNamesTest.kt)）で確かめています。名前を変えるとテストが落ちるので、うっかり変えることがありません。
 
@@ -267,6 +268,8 @@ if (!tmp.renameTo(File(dir, name))) { /* … */ }
 | それより古い（90 日まで） | すぐ見せておき、裏で Overpass に聞き直す | `STALE` |
 | Overpass が失敗した | 600m 以内の答えがあれば、それを見せる | `FALLBACK` |
 
+運営のスポットのタイル（[8-10](../08-aws/10-spot-tiles.md)）があれば、Overpass よりも先にそれを使います（`TILES`）。取ったタイルも同じフォルダの `tiles/` に残し、次はそれを使います（`KEPT_TILES`）。
+
 Overpass が失敗したら、すぐに聞き直さず、30 秒・1 分・2 分・5 分と間を空けます（`RETRY_DELAYS_MS`）。混んでいるサーバーに、10 秒ごとの位置のたびに聞き直すと、もっと混ませてしまうからです。
 
 全部で 10MB を超えたら古いものから消し、90 日を過ぎたものも消します（`trim`）。消えてもよいフォルダでも、置きっぱなしにはしません。
@@ -387,15 +390,19 @@ object KeyCipher {
 
 ### 1. テストを流す
 
+散歩の記録の部品は platform の `kit-walk` にあるので、platform で流します。
+
 ```sh
-cd /c/Dev/apps/yorisoi-sanpoguide
-./gradlew :app:testDebugUnitTest --tests '*WalkJsonTest*'
+cd /c/Dev/apps/yorisoi-platform
+./gradlew :kit-walk:testDebugUnitTest --tests '*WalkJsonTest*'
 ```
 
-2 件のテストが通ります。
+4 件のテストが通ります。
 
 - a walk survives a round trip, channels included（保存して読み直すと、チャンネルの記録も含めて同じものになる）
 - a legacy walk without plan loads with an empty plan（散歩の計画（`plan`）を足す前に保存した記録も、計画が空の記録として読める）
+- a walk keeps the frequent ways gone along（よく通る道の記録も残る）
+- a walk keeps the local events talked of, with their sources（話した地域の催しと、その出どころも残る）
 
 2 つ目は、記録の形に項目を **足した** ときのテストです。前の版のアプリで保存した記録には `plan` がありません。それでも読めることを、古い形の JSON をそのまま書いたテストで守っています。
 
@@ -416,19 +423,23 @@ val stations = o.getJSONArray("segments")
 に変えて、テストを流します。
 
 ```
+WalkJsonTest > a walk keeps the frequent ways gone along (platform REQ-FREQUENT-WAYS F-12) FAILED
+    org.json.JSONException at WalkJsonTest.kt:33
+WalkJsonTest > a walk keeps the local events talked of, with their sources (platform REQ-LOCAL-EVENTS F-32) FAILED
+    org.json.JSONException at WalkJsonTest.kt:43
 WalkJsonTest > a legacy walk without plan loads with an empty plan FAILED
-    org.json.JSONException at WalkJsonTest.kt:36
+    org.json.JSONException at WalkJsonTest.kt:54
 WalkJsonTest > a walk survives a round trip, channels included FAILED
     org.json.JSONException at WalkJsonTest.kt:27
-2 tests completed, 2 failed
+4 tests completed, 4 failed
 ```
 
-どちらも `JSONObject["segments"] not found.` で落ちます。書く側（`toJson`）は今までどおり `stations` と書くので、すでに保存された記録はどれも読めなくなります。もしこの変更がそのまま出荷されたら、更新した散策者は `read()` の `catch` で「読めないので空から始める」ことになり、**それまでの散歩の記録がすべて画面から消えて** しまいます。小さな変更が大きな事故につながる例です。
+どれも `JSONObject["segments"] not found.` で落ちます。書く側（`toJson`）は今までどおり `stations` と書くので、すでに保存された記録はどれも読めなくなります。もしこの変更がそのまま出荷されたら、更新した散策者は `read()` の `catch` で「読めないので空から始める」ことになり、**それまでの散歩の記録がすべて画面から消えて** しまいます。小さな変更が大きな事故につながる例です。
 
 ### 3. 元に戻す
 
 ```sh
-git checkout -- app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/history/HistoryStore.kt
+git checkout -- kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/history/HistoryStore.kt
 git status
 ```
 

@@ -7,7 +7,7 @@
 ## この章で学ぶこと
 
 - Web の地図が「タイル」という小さな画像の集まりでできていること
-- 散策ガイドが使う 2 種類の地図（国土地理院、Google Map Tiles）と、その違い
+- 散策ガイドが使う 3 種類の地図（国土地理院、OpenStreetMap、Google Map Tiles）と、その違い
 - osmdroid の地図を Compose の中に置く方法（`AndroidView`）
 - 地図の上にスポット・施設・ルート・現在地と向きを描く方法
 - 歩くたびに地図を作り直さない工夫
@@ -32,25 +32,30 @@ flowchart TB
 
 ## 散策ガイドの地図
 
-設定画面で 6 種類から選べます（[MapStyle.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/map/MapStyle.kt)）。
+設定画面で 7 種類から選べます（[MapStyle.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/map/MapStyle.kt)）。名前と説明は 4 つの言語の組（`Words`）で持っています。
 
 ```kotlin
-enum class MapStyle(val label: String, val description: String, val google: GoogleMapType? = null) {
-    GSI_STANDARD("地理院 標準", "国土地理院の標準地図"),
-    GSI_PALE("地理院 淡色", "色を抑えた地図。スポットやルートの線が目立ちます"),
-    GSI_PHOTO("地理院 写真", "国土地理院の航空写真"),
-    GSI_RELIEF("地理院 標高", "高さを色で表した地図。坂や高低差がわかります（拡大は少し粗め）"),
-    GOOGLE_ROADMAP("Google 地図", "Google マップの地図。Map Tiles API のキーが必要です", GoogleMapType.ROADMAP),
-    GOOGLE_SATELLITE("Google 航空写真", "Google マップの航空写真。Map Tiles API のキーが必要です", GoogleMapType.SATELLITE),
+enum class MapStyle(private val labels: Words, private val descriptions: Words, val google: GoogleMapType? = null) {
+    GSI_STANDARD(
+        Words("地理院 標準", "GSI Standard", "国土地理院 标准", "국토지리원 표준"),
+        Words("国土地理院の標準地図", /* 英・中・韓 */),
+    ),
+    GSI_PALE(/* 地理院 淡色: 色を抑えた地図。スポットやルートの線が目立ちます */),
+    GSI_PHOTO(/* 地理院 写真: 国土地理院の航空写真 */),
+    GSI_RELIEF(/* 地理院 標高: 高さを色で表した地図。坂や高低差がわかります（拡大は少し粗め） */),
+    OSM_STANDARD(/* OSM 標準: OpenStreetMap の標準地図。取得できないときは地理院の標準地図で表示します */),
+    GOOGLE_ROADMAP(/* Google 地図: Map Tiles API のキーが必要です */ google = GoogleMapType.ROADMAP),
+    GOOGLE_SATELLITE(/* Google 航空写真: Map Tiles API のキーが必要です */ google = GoogleMapType.SATELLITE),
 }
 ```
 
-| | 国土地理院（地理院タイル） | Google Map Tiles API |
-|---|---|---|
-| キー | 要らない | 要る（散策者が Google Cloud で用意する） |
-| 料金 | 無料 | 散策者の Google Cloud に請求される |
-| タイルの URL | 固定 | セッションを作ってから（下で説明） |
-| 出典の表示 | 固定の文 | 見ている範囲によって変わる |
+| | 国土地理院（地理院タイル） | OpenStreetMap の標準タイル | Google Map Tiles API |
+|---|---|---|---|
+| キー | 要らない | 要らない | 要る（散策者が Google Cloud で用意する） |
+| 料金 | 無料 | 無料 | 散策者の Google Cloud に請求される |
+| タイルの URL | 固定 | 固定 | セッションを作ってから（下で説明） |
+| 出典の表示 | 固定の文 | 固定の文 | 見ている範囲によって変わる |
+| 注意 | — | 運営の決まり（OSMF のタイルの利用方針）で、まとめて取る・端末に溜めて使うのは禁止。予告なく止められることもある | — |
 
 既定は国土地理院の地図です。キーも料金も要らないので、だれでもすぐ使えます。
 
@@ -99,7 +104,7 @@ suspend fun session(apiKey: String, type: GoogleMapType): GoogleTileSession {
 
 ### 失敗したら国土地理院の地図に戻る
 
-キーが間違っている、Map Tiles API が有効になっていない、利用の上限に達した、といったときは、`GoogleMapsException` に散策者向けの説明を入れて投げ、`MainViewModel` は国土地理院の地図に切り替えて、理由を表示します（`MapState` の `notice`）。地図が真っ白になることはありません。
+Google は、キーが間違っている、Map Tiles API が有効になっていない、利用の上限に達した、といったときに、`GoogleMapsException` に散策者向けの説明を入れて投げます。OpenStreetMap は、切り替える前に 1 枚だけタイルを取って確かめ（`OsmTiles.check`、1 時間に 1 回まで）、取れなければ `OsmTilesException` を投げます。どちらのときも、`MainViewModel` は国土地理院の地図に切り替えて、理由を表示します（`MapState` の `notice`）。地図が真っ白になることはありません。
 
 ## 地図の部品: osmdroid
 
@@ -111,10 +116,10 @@ suspend fun session(apiKey: String, type: GoogleMapType): GoogleTileSession {
 
 Google 純正の地図の部品（Maps SDK for Android）ではなく osmdroid を使うのは、国土地理院のタイルをそのまま使えて、キーも要らないからです。
 
-osmdroid は利用者のアプリを見分けるため、User-Agent の設定を求めています。[SanpoApp.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/SanpoApp.kt) の最初で設定しています。
+osmdroid は利用者のアプリを見分けるため、User-Agent の設定を求めています。OpenStreetMap のタイルの利用方針も、アプリの名前を名乗るよう求めています。kit-walk の [WalkApplication.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/app/WalkApplication.kt) の `onCreate` で設定しています。アプリの名前と版は、アプリが `WalkProfile` で渡します（SanpoGuide なら `SanpoGuide/1.30.0` のような文字列）。
 
 ```kotlin
-Configuration.getInstance().userAgentValue = "SanpoGuide/${BuildConfig.VERSION_NAME} (Android)"
+Configuration.getInstance().userAgentValue = "${profile.userAgent} (Android)"
 ```
 
 ## Compose の中に地図を置く
@@ -138,6 +143,11 @@ fun SpotMap(
     selected: Poi? = null,
     recenterRequests: Int = 0,
     fitWalked: Boolean = false,
+    up: Float? = null,                                  // 地図を回す向き（進む向きを上にするとき）
+    onTilesFailed: () -> Unit = {},
+    onFacilityClick: ((Facility) -> Unit)? = null,
+    walkedParts: List<List<LatLon>> = listOf(walked),  // 歩いた道（乗り物の区間で切れる）
+    rode: List<List<LatLon>> = emptyList(),            // 乗り物で移動した区間
 ) {
     val mapView = remember {
         MapView(context).apply {
@@ -195,15 +205,20 @@ markers.recenterRequests = recenterRequests
 map.overlays.clear()
 // Under the spots, so a bench in a park doesn't cover the park.
 map.overlays += markers.facilities
-if (walked.size >= 2) { /* … 歩いた道の線 … */ map.overlays += track }
+// … 線を作り直すのは、道が延びたときだけ（下で説明）…
+// Under the way ahead, which matters more while walking.
+map.overlays += markers.rode
+map.overlays += markers.walked
 if (route != null) { /* … ルートの線 … */ map.overlays += line }
-map.overlays += markers.spots
+// The selected spot last, so no other marker covers it.
+map.overlays += markers.spots.sortedBy { it.id == selectedId }
 if (location != null) { /* … 現在地 … */ map.overlays += me }
+// Google's attribution changes with the area and comes with its logo; the screen draws both.
 if (tiles !is MapTiles.Google) map.overlays += copyright
-map.invalidate()
+if (up != null) map.overlays += north
 ```
 
-**足した順に下から重なります**。施設 → 歩いた道 → ルート → スポット → 現在地の順なので、公園の中のベンチが公園の印を隠すことはなく、現在地はいつもいちばん上に見えます（コメント: "Under the spots, so a bench in a park doesn't cover the park."）。
+**足した順に下から重なります**。施設 → 乗り物の区間 → 歩いた道 → ルート → スポット（選んだスポットは最後）→ 現在地の順なので、公園の中のベンチが公園の印を隠すことはなく、現在地はいつもいちばん上に見えます（コメント: "Under the spots, so a bench in a park doesn't cover the park."）。
 
 ### ルートの線
 
@@ -224,17 +239,22 @@ OSRM でルートが引けたら道にそった実線、引けなかったら（
 
 ### 歩いた道の線
 
-散策中に歩いた道も線で描きます。ルートの線と同じ `Polyline` ですが、色を変え（ルートの青と区別する赤紫）、ルートより下に置きます。歩いている最中は、これから行く道の方が大事だからです。
+散策中に歩いた道も線で描きます。ルートの線と同じ `Polyline` ですが、色を変え（ルートの青と区別する赤紫）、ルートより下に置きます。歩いている最中は、これから行く道の方が大事だからです。バスや電車に乗った区間（[3-3](../03-walk/03-location-sensors.md) の `RidingDetector`）は、同じ色の **点線** にして、歩いた道と分けます。
 
 ```kotlin
-// The list is replaced only when the walk has grown, so this skips most updates.
-if (walked !== markers.walkedPoints) {
-    track.setPoints(walked.map { GeoPoint(it.lat, it.lon) })
-    markers.walkedPoints = walked
+// A single point is only where the walk began; the position dot already shows it.
+// The lists are replaced only when the walk has grown, so this skips most updates.
+if (!sameParts(walkedParts, markers.walkedParts)) {
+    markers.walked = walkedParts.filter { it.size >= 2 }.map { wayLine(map, it, density, dashed = false) }
+    markers.walkedParts = walkedParts
+}
+if (!sameParts(rode, markers.rodeParts)) {
+    markers.rode = rode.filter { it.size >= 2 }.map { wayLine(map, it, density, dashed = true) }
+    markers.rodeParts = rode
 }
 ```
 
-このブロックは、位置や向きが少し変わるたびに呼ばれます。そのたびに何百もの点を入れ直すのは無駄なので、前回渡したリストと **同じもの（`!==` で、中身ではなく同じオブジェクトか）** なら飛ばします。歩いた道のリストは、記録した点が増えたときだけ新しいリストに置き換わる（`CompanionFeed` の `walked`）ので、それ以外の呼び出しでは入れ直しが起きません。点が 1 つだけのとき（歩き始めた場所）は、現在地の印と重なるので描きません。
+このブロックは、位置や向きが少し変わるたびに呼ばれます。そのたびに何百もの点を入れ直すのは無駄なので、前回渡したリストと **同じもの（中身ではなく同じオブジェクトか）** なら飛ばします（`sameParts`）。歩いた道のリストは、記録した点が増えたときだけ新しいリストに置き換わる（`CompanionFeed` の `walked`）ので、それ以外の呼び出しでは線の作り直しが起きません。点が 1 つだけの区間（歩き始めた場所）は、現在地の印と重なるので描きません。
 
 ### 現在地と向き
 
@@ -291,13 +311,19 @@ private class MapMarkers {
 
 ```kotlin
 val last = centeredAt[0]
-if (last == null || last.distanceTo(location) > 150f) {
+val asked = recenterRequests != markers.recenterRequests
+markers.recenterRequests = recenterRequests
+if (last == null) {
+    // The first fix is jumped to: a glide from wherever the map starts sweeps tiles across the screen.
+    map.controller.setCenter(GeoPoint(location.latitude, location.longitude))
+    centeredAt[0] = location
+} else if (asked || last.distanceTo(location) > 150f) {
     map.controller.animateTo(GeoPoint(location.latitude, location.longitude))
     centeredAt[0] = location
 }
 ```
 
-位置が届くたびに地図の真ん中を現在地に戻すと、散策者が指で地図を動かして先の方を見ていても、10 秒ごとに引き戻されてしまいます。そこで、前に真ん中に合わせた位置から **150m 以上動いたときだけ** 合わせ直します。
+位置が届くたびに地図の真ん中を現在地に戻すと、散策者が指で地図を動かして先の方を見ていても、10 秒ごとに引き戻されてしまいます。そこで、前に真ん中に合わせた位置から **150m 以上動いたときだけ**（または「現在地に戻る」が押されたとき、`asked`）合わせ直します。最初の位置だけは、動かして見せずにすぐ移ります。地図の初めの位置（緯度 0°・経度 0°）から滑らせると、途中のタイルを次々に取ってしまうからです。
 
 `arrayOfNulls<Location>(1)` を `remember` しているのは、「値を覚えておきたいが、変えても再コンポーズは起こしたくない」ためです。`mutableStateOf` にすると、書き換えるたびに描き直しが起きてしまいます。
 
@@ -305,7 +331,7 @@ if (last == null || last.distanceTo(location) > 150f) {
 
 地図のデータには、必ず出典（著作権）の表示が要ります。
 
-- 国土地理院: osmdroid の `CopyrightOverlay` が、タイルの設定に書いた出典の文（「出典：国土地理院」）を地図の隅に描く
+- 国土地理院・OpenStreetMap: osmdroid の `CopyrightOverlay` が、タイルの設定に書いた出典の文（「出典：国土地理院」「© OpenStreetMap contributors」）を地図の隅に描く
 - Google: 見ている範囲の出典を `copyright` で聞いて、ロゴと一緒に画面が描く。だから Google のときは `CopyrightOverlay` を重ねない（`if (tiles !is MapTiles.Google) map.overlays += copyright`）
 
 スポットの写真（Wikimedia Commons）にも、作者とライセンスを表示しています（[README](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/README.md) の「スポットの写真」）。外のデータを使うときは、その条件を守ることが欠かせません。

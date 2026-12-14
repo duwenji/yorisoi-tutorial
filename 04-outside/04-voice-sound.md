@@ -16,19 +16,24 @@
 
 ```kotlin
 /**
- * Japanese text-to-speech. Utterances queue up rather than cutting each other off.
+ * Text-to-speech in the app's language (REQ-LANGUAGES F-7). Utterances queue up rather than cutting each other off.
  *
  * While it talks it holds transient, "may duck" audio focus, so music the user is listening to
  * gets quieter instead of playing over the voice, and comes back when the queue is done.
+ * …
  */
-class Speaker(context: Context) : TextToSpeech.OnInitListener {
+class Speaker(context: Context, locale: Locale = Locale.JAPAN) : TextToSpeech.OnInitListener {
+    @Volatile private var locale: Locale = locale
     private val tts = TextToSpeech(context.applicationContext, this)
     private var ready = false
     private val pending = mutableListOf<String>()
 
     override fun onInit(status: Int) {
-        if (status != TextToSpeech.SUCCESS) return
-        tts.language = Locale.JAPAN
+        if (status != TextToSpeech.SUCCESS) {
+            _voiceMissing.value = true
+            return
+        }
+        useLocale()   // tts.setLanguage(locale)。その言語の声がなければ voiceMissing を true に
         tts.setAudioAttributes(attributes)
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() { /* … 読み終わりを知る … */ })
         ready = true
@@ -39,9 +44,14 @@ class Speaker(context: Context) : TextToSpeech.OnInitListener {
     fun speak(text: String) {
         if (ready) enqueue(text) else pending += text
     }
+
+    /** Speaks in [locale] from the next line on (F-2: changed mid-walk, the next line is in the new language). */
+    fun use(locale: Locale) { /* … */ }
     // …
 }
 ```
+
+声の言語は、アプリの言語に合わせます（日本語・英語・中国語・韓国語）。散歩の途中で言語を変えると、次の文から新しい言語で読みます（`use`）。端末の読み上げエンジンにその言語の声が入っていなければ `voiceMissing` が true になり、アプリは声のデータを入れる画面へ案内します。
 
 ### 準備ができるまで待つ
 
@@ -115,7 +125,7 @@ private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANS
 
 ### どの音を流すか: Soundscape
 
-[Soundscape.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-voice/src/main/java/io/github/duwenji/yorisoi/kit/voice/Soundscape.kt):
+どの音にするかは、雰囲気（[2-4](../02-compose/04-theme-mood.md) の `Mood`）から決めます。音の種類は `kit-voice` の [Soundscape.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-voice/src/main/java/io/github/duwenji/yorisoi/kit/voice/Soundscape.kt)、雰囲気から選ぶのは `kit-mood` の [SoundscapeChoice.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-mood/src/main/java/io/github/duwenji/yorisoi/kit/mood/SoundscapeChoice.kt) です。
 
 ```kotlin
 /**

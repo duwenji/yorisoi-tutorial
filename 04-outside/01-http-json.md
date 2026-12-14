@@ -19,10 +19,12 @@
 | **Open-Meteo** | 今の天気、15 分ごとの予報、日の入り | 要らない | [WeatherClient.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/weather/WeatherClient.kt) |
 | **FOSSGIS OSRM** | 徒歩のルート | 要らない | [RouteClient.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/RouteClient.kt) |
 | **Wikimedia Commons** | スポットの写真 | 要らない | [SpotPhotos.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/SpotPhotos.kt) |
-| 国土地理院・Google Map Tiles | 地図の画像 | Google だけ要る | [4-2](02-map.md) |
-| Claude・OpenAI 互換の AI | 解説と話しかけ | 要る（散策者のキー） | [4-3](03-ai.md) |
+| OpenStreetMap・国土地理院・Google Map Tiles | 地図の画像 | Google だけ要る | [4-2](02-map.md) |
+| 運営のスポットのタイル | 前もって集めたスポット・参考の文章 | 要らない | [8-10](../08-aws/10-spot-tiles.md) |
+| 運営の AI の中継 | 解説と話しかけ | 要らない（1 日の回数まで） | [4-3](03-ai.md)・[8-9](../08-aws/09-ai-relay.md) |
+| Claude・OpenAI 互換の AI | 解説と話しかけ（設定で選んだとき） | 要る（散策者のキー） | [4-3](03-ai.md) |
 
-キーの要らない無料のサービスを中心に組み立てているので、散策者は AI のキーさえ用意すれば使い始められます（AI のキーがなくても、定型文で動きます）。
+キーの要らない無料のサービスと運営のサービスで組み立てているので、散策者は何も用意せずに使い始められます。自分の AI のキーを設定すれば、運営の AI の代わりにそれを使います。
 
 ## HTTP の要求と応答
 
@@ -49,14 +51,15 @@ class WeatherClient {
     private val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
 
     suspend fun current(lat: Double, lon: Double): Weather = withContext(Dispatchers.IO) {
+        // One call every 15 minutes, as before (REQ-ENVIRONMENT D-2); the wind in m/s.
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
-            "&current=temperature_2m,precipitation,weather_code" +
+            "&current=temperature_2m,precipitation,weather_code,apparent_temperature," +
+            "wind_speed_10m,wind_gusts_10m,wind_direction_10m&wind_speed_unit=ms" +
             "&minutely_15=precipitation,weather_code&forecast_minutely_15=$FORECAST_STEPS" +
-            "&daily=sunset&forecast_days=1&timezone=auto"
+            "&daily=sunset,temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto"
         http.newCall(Request.Builder().url(url).build()).execute().use { res ->
             if (!res.isSuccessful) throw IOException("Open-Meteo error: HTTP ${res.code}")
-            val json = JSONObject(res.body!!.string())
-            // … JSON から Weather を作る …
+            parse(res.body!!.string())   // JSON から Weather を作る
         }
     }
 }
@@ -68,6 +71,8 @@ class WeatherClient {
 4. **`.use { res -> … }`**: 使い終わったら応答を必ず閉じる。閉じ忘れると接続が使い回されず、たまっていく
 5. **`res.isSuccessful`**: ステータスが 200 番台かどうか。それ以外は例外にする
 6. **`res.body!!.string()`**: 本文を文字列で読む
+
+1 回の呼び出しで、今の天気（気温・体感温度・降水・風）、15 分ごとの予報、その日の日の入りと最高・最低気温をまとめてもらっています（platform REQ-ENVIRONMENT）。
 
 ### タイムアウトを用途に合わせる
 
@@ -109,28 +114,34 @@ val request = Request.Builder()
     .build()
 ```
 
-問い合わせは Overpass QL という専用の言語で書きます。
+問い合わせは Overpass QL という専用の言語で書きます（`OverpassClient.query`）。
 
 ```kotlin
-val query = """
+val spots = """
     [out:json][timeout:25];
     (
-      nwr($around)["name"]["historic"];
-      nwr($around)["name"]["tourism"~"^(attraction|museum|viewpoint|artwork|gallery)$"];
-      nwr($around)["name"]["amenity"="place_of_worship"];
-      nwr($around)["name"]["leisure"~"^(park|garden)$"];
-      nwr($around)["name"]["natural"~"^(tree|peak|spring|water|beach)$"];
+      nwr($spotAround)["name"]["historic"];
+      nwr($spotAround)["name"]["tourism"~"^(attraction|museum|viewpoint|artwork|gallery)$"];
+      nwr($spotAround)["name"]["amenity"="place_of_worship"];
+      nwr($spotAround)["name"]["leisure"~"^(park|garden)$"];
+      nwr($spotAround)["name"]["natural"~"^(tree|peak|spring|water|beach)$"];
+      nwr($spotAround)["name"]["railway"="station"];
+      nwr($spotAround)["name"]["man_made"="bridge"];
+      way($spotAround)["highway"]["bridge"]["bridge"!="no"]["name"~"橋$"];
+      way($spotAround)["highway"]["name"~"坂$"];
+      nwr($spotAround)["name"]["amenity"~"^(library|theatre)$"];
     );
-    out tags geom 80;
-    nwr($around)["amenity"="toilets"]$open;
-    out center 40;
-    // …
+    out tags geom $SPOT_LIMIT;
 """.trimIndent()
+// One output per kind, so a street full of benches can't crowd out the toilets.
+val query = spots + /* 施設の種類ごとに nwr(…); out center 40; を足す */
 ```
 
-- `nwr(around:600,緯度,経度)`: その点から 600m 以内の、点（node）・線（way）・関係（relation）
+- `nwr(around:1000,緯度,経度)`: その点から 1000m 以内の（`$spotAround`）、点（node）・線（way）・関係（relation）
 - `["name"]["historic"]`: 名前があって、`historic` のタグを持つもの（史跡）
-- `out tags geom 80`: タグと形を、最大 80 件
+- `["name"~"橋$"]`: 名前が「橋」で終わるもの（`~` は正規表現）
+- `out tags geom $SPOT_LIMIT`: タグと形を、最大 150 件
+- トイレなどの施設は、種類ごとに 600m 以内（ベンチなど、どこにでもあるものはもっと近く）を別に聞く。ベンチの多い通りで、トイレが数からあふれないように
 - `"""…"""` は Kotlin の **生の文字列**（改行や `"` をそのまま書ける）、`trimIndent()` は行頭の共通の空白を取る
 
 OpenStreetMap では、場所の種類を **タグ**（`amenity=toilets` のような「キー=値」）で表します。散策ガイドが「何をスポットとみなすか」は、この問い合わせが決めています。
@@ -147,20 +158,23 @@ for (endpoint in ENDPOINTS) {
             if (res.isSuccessful) {
                 val body = res.body!!.string()
                 Log.i(TAG, "OK ${elapsed(startedAt)}ms ${body.length}B $endpoint")
-                return@withContext parse(body)
+                return@withContext body
             }
             lastError = IOException("Overpass API error: HTTP ${res.code}")
+            failures += "${request.url.host} HTTP ${res.code} ${elapsed(startedAt)}ms"
         }
     } catch (e: IOException) {
         lastError = e
+        failures += "${request.url.host} ${e.javaClass.simpleName} ${elapsed(startedAt)}ms"
     }
 }
-throw lastError!!
+// Every server's failure, so that a log tells which gave up and how.
+throw IOException("Overpass API error: ${failures.joinToString(", ")}", lastError)
 ```
 
-公開の Overpass のサーバーは混んでいることが多く、`429`（呼びすぎ）や `504`（時間切れ）を返します。そこで、同じデータを持つ **ミラー**（別のサーバー）を 3 つ並べ、失敗したら次を試します。全部だめなら、最後のエラーを投げます。
+公開の Overpass のサーバーは混んでいることが多く、`429`（呼びすぎ）や `504`（時間切れ）を返します。そこで、同じデータを持つ **ミラー**（別のサーバー）を並べ、失敗したら次を試します。全部だめなら、どのサーバーがどう失敗したかを並べたエラーを投げます。答えの本文（JSON の文字列）をそのまま返すのは、端末に残して（`SpotCache`、[4-5](05-storage.md)）次に使い回すためです。読むのは `parse` が別に行います。
 
-`return@withContext parse(body)` は、ループの途中から `withContext` のブロックの結果として返す書き方です（[3-2](../03-walk/02-service.md) の `return@collect` と同じ）。
+`return@withContext body` は、ループの途中から `withContext` のブロックの結果として返す書き方です（[3-2](../03-walk/02-service.md) の `return@collect` と同じ）。
 
 かかった時間をログに残しているのは、コメントのとおり、検索にかかる時間とサーバーが諦める頻度を測るためです。
 
@@ -210,9 +224,9 @@ Overpass の結果を読む `parse` には、OpenStreetMap ならではの工夫
 ```kotlin
 // The same place is often mapped both as a node and an area. Keep the area, whose
 // edge tells when the user arrives, but also the node's tags (often the wikipedia link).
-val key = "$name@${"%.3f".format(lat)},${"%.3f".format(lon)}"
-val seen = result[key]
-result[key] = when {
+val key = "${poi.name}@${"%.3f".format(poi.lat)},${"%.3f".format(poi.lon)}"
+val seen = spots[key]
+spots[key] = when {
     seen == null -> poi
     seen.shape == null && poi.shape != null -> poi.copy(tags = seen.tags + poi.tags)
     else -> seen
@@ -227,7 +241,7 @@ OpenStreetMap では、同じ寺が「点」と「敷地の範囲」の両方で
 
 | 工夫 | 場所 |
 |---|---|
-| スポットは 300m 動いたときだけ検索し直す | `SpotRepository`（[3-1](../03-walk/01-coroutines.md)） |
+| スポットは 500m 動いたときだけ検索し直す。運営のタイルや端末に残した答えがあれば、Overpass は呼ばない | `SpotRepository`（[3-1](../03-walk/01-coroutines.md)） |
 | 天気は 15 分に 1 回 | `WalkService.refreshWeather` |
 | ルートは目的地か、歩いている道筋が変わったときだけ | `RouteClient` のコメント |
 | 写真は Wi-Fi のときだけ（既定） | `MainViewModel.initialPhotoState` |
