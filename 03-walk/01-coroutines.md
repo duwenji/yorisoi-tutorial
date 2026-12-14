@@ -35,7 +35,14 @@ Android の画面は **メインスレッド** という 1 本の流れで描か
 散策ガイドの AI の呼び出し（[GuideRepository.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/guide/GuideRepository.kt)）は、こう宣言されています。
 
 ```kotlin
-suspend fun guideFor(poi: Poi, distanceM: Int?, channel: Station, grounds: List<Ground> = emptyList(), mood: Mood? = null): String
+suspend fun guideFor(
+    poi: Poi,
+    distanceM: Int?,
+    channel: Station,
+    grounds: List<Ground> = emptyList(),
+    sky: Environment? = null,
+    // … ほかにも、近くの見どころ・乗り物かどうか・調べたことなどを受け取る …
+): String
 ```
 
 `suspend` は「この関数は途中で **一時停止（中断）** することがある」という印です。
@@ -49,9 +56,9 @@ suspend fun guideFor(poi: Poi, distanceM: Int?, channel: Station, grounds: List<
 ```kotlin
 viewModelScope.launch {
     val state = when (val result = app.narration.sheetGuide(item.poi, item.distanceM)) {
-        is MaterialResult.Ready -> GuideState.Ready((result.material.content as Content.Text).text)
-        is MaterialResult.Unavailable -> GuideState.Failed("解説の生成に失敗しました: ${result.detail}")
-        MaterialResult.None -> GuideState.Failed("解説の生成に失敗しました")
+        is MaterialResult.Ready -> GuideState.Ready((result.material.content as Content.Text).text, /* … */)
+        is MaterialResult.Unavailable -> GuideState.Failed(app.texts.getString(R.string.guide_failed_detail, result.detail))
+        MaterialResult.None -> GuideState.Failed(app.texts.getString(R.string.guide_failed))
     }
     updateSelected(item) { it.copy(guide = state) }
 }
@@ -63,7 +70,7 @@ viewModelScope.launch {
 
 ```kotlin
 val result = try {
-    producer.produce(request.copy(context = request.context.copy(after = after)))
+    producer.produce(request.copy(context = request.context.copy(after = after)).groundedFor(producer.descriptor.generated))
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
@@ -84,7 +91,7 @@ val result = try {
 |---|---|---|
 | `viewModelScope` | 各 ViewModel | ViewModel が片付けられたとき（画面を閉じたとき） |
 | `lifecycleScope` | `WalkService` | Service が壊されたとき（散策を終えたとき） |
-| `appScope` | `SanpoApp` が自分で作ったもの | アプリが終わるまで |
+| `appScope` | `WalkApplication` が自分で作ったもの | アプリが終わるまで |
 
 スコープが止まると、その中で始めたコルーチンは **全部キャンセルされます**。画面を閉じたのに通信が続く、散策を終えたのにタイマーが動き続ける、ということが起きません。これを **構造化された並行性** と呼びます。
 
@@ -104,7 +111,7 @@ private fun saveProgress(s: WalkSession) {
 
 **「この処理は、何が終わったら止まるべきか」を考えてスコープを選ぶ**、というのが大事な点です。
 
-[SanpoApp.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/SanpoApp.kt) は `appScope` をこう作っています。
+kit-walk の [WalkApplication.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/app/WalkApplication.kt) は `appScope` をこう作っています。
 
 ```kotlin
 val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -180,12 +187,18 @@ suspend fun onLocation(location: Location, forceRefresh: Boolean = false) {
     search(center.lat, center.lon, forceRefresh)
 }
 
-internal suspend fun search(lat: Double, lon: Double, forceRefresh: Boolean = false) = fetchLock.withLock {
+internal suspend fun search(lat: Double, lon: Double, forceRefresh: Boolean = false): Boolean = fetchLock.withLock {
+    val before = updates
+    searchAt(lat, lon, forceRefresh)
+    updates != before
+}
+
+private suspend fun searchAt(lat: Double, lon: Double, forceRefresh: Boolean) {
     val here = LatLon(lat, lon)
     val shops = shops()
     val shown = shownAt
-    if (!forceRefresh && shown != null && shops == lastShops && RouteGeometry.distanceM(shown, here) <= REFETCH_DISTANCE_M) return@withLock
-    // … 端末に残した答え（SpotCache）で足りれば、それを見せて終わる …
+    if (!forceRefresh && shown != null && shops == lastShops && RouteGeometry.distanceM(shown, here) <= REFETCH_DISTANCE_M) return
+    // … 運営のタイル（8-10）や端末に残した答え（SpotCache）で足りれば、それを見せて終わる …
     val body = overpass.fetch(lat, lon, shops = shops, /* … */)
     show(overpass.parse(body), SpotSource.NETWORK)
     shownAt = here
@@ -193,7 +206,7 @@ internal suspend fun search(lat: Double, lon: Double, forceRefresh: Boolean = fa
 }
 ```
 
-位置は 10 秒ごとに届きます。検索に数秒かかると、前の検索が終わる前に次の位置が届くことがあります。`withLock` は、ほかのコルーチンが中にいる間、**終わるまで待ってから** 入ります。だから検索が重なりません。2 つ目が入ったときには `shownAt`（今見せている答えの中心）が更新されているので、300m 動いていなければ検索し直しません。
+位置は 10 秒ごとに届きます。検索に数秒かかると、前の検索が終わる前に次の位置が届くことがあります。`withLock` は、ほかのコルーチンが中にいる間、**終わるまで待ってから** 入ります。だから検索が重なりません。2 つ目が入ったときには `shownAt`（今見せている答えの中心）が更新されているので、500m 動いていなければ検索し直しません。
 
 `Mutex` は Java の `synchronized` に似ていますが、待つ間スレッドを止めず、一時停止するだけです。
 
@@ -206,7 +219,11 @@ internal suspend fun search(lat: Double, lon: Double, forceRefresh: Boolean = fa
 private val talking = Mutex()
 
 private inline fun talk(block: () -> Unit) {
-    if (!talking.tryLock()) return
+    if (!talking.tryLock()) {
+        // The decision is dropped; it comes up again on a later tick if it still holds.
+        app.diagnostics.event("talk_busy")
+        return
+    }
     try {
         block()
     } finally {
@@ -215,7 +232,7 @@ private inline fun talk(block: () -> Unit) {
 }
 ```
 
-`withLock` は「空くまで待つ」でしたが、`tryLock()` は「空いていれば入る、空いていなければ **すぐ諦める**」です。AI が次の言葉を作っている最中に別の出来事が起きても、待たせずに見送ります。見送った出来事は、3 秒後のタイマーでもう一度判断されます（コメント: "wait for the next tick"）。話しかけがたまって、あとで続けざまにしゃべり出すことがありません。
+`withLock` は「空くまで待つ」でしたが、`tryLock()` は「空いていれば入る、空いていなければ **すぐ諦める**」です。AI が次の言葉を作っている最中に別の出来事が起きても、待たせずに見送ります。見送ったことは散歩の詳しい記録に `talk_busy` として残し、出来事は 3 秒後のタイマーでもう一度判断されます（コメント: "wait for the next tick"）。話しかけがたまって、あとで続けざまにしゃべり出すことがありません。
 
 `finally` で必ず `unlock` しているのは、`block` の中で例外が起きても鍵を返すためです。返し忘れると、二度と話せなくなります。
 

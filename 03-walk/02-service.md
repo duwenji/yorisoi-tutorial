@@ -19,11 +19,11 @@
 ```mermaid
 sequenceDiagram
     participant U as 散策者
-    participant A as MainActivity
+    participant A as WalkActivity
     participant OS as Android
     participant S as WalkService
-    U->>A: 「散策をはじめる」
-    A->>OS: startForegroundService(Intent)
+    U->>A: 「散策をはじめる」→ 計画の画面で「出発」
+    A->>OS: startForegroundService(Intent + 計画)
     OS->>S: 作る → onStartCommand
     S->>OS: startForeground（通知「散策中」）
     S->>S: 位置の追跡・タイマー・背景音・チャンネルの見張りを始める
@@ -48,21 +48,34 @@ override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         return START_NOT_STICKY
     }
     if (session == null) {
+        val plan = try {
+            when {
+                intent == null -> app.activeWalkPlan.load() ?: WalkPlan()   // OS が作り直したとき
+                intent.hasExtra(EXTRA_PLAN) -> WalkPlanJson.fromJson(JSONObject(/* 計画の JSON */))
+                else -> WalkPlan()
+            }
+        } catch (e: IOException) {
+            return failToResume(startId, e)
+        } catch (e: JSONException) {
+            return failToResume(startId, e)
+        }
         ServiceCompat.startForeground(
-            this, NOTIFICATION_ID, walkingNotification("いってらっしゃい。近くに来たらお知らせします"),
+            this, NOTIFICATION_ID, walkingNotification(app.texts.getString(R.string.notif_walk_started)),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
         )
         // Lists are fetched when a walk starts if a day has passed, never during it (API-CHANNEL-LIST 取得の時期).
         app.channels.refreshIfDue()
-        val s = WalkSession()
+        val s = WalkSession(plan = plan)
         s.startStation(app.stations.current.value.key)
         // … 試用のチャンネルなら、最初にそう言う …
         session = s
         app.feed.startWalk(s)
+        // … 歌・暦・地域の催し・準備役の AI（第 4 部）の支度 …
         startLocationUpdates()
         startTicker()
         startAmbient()
         watchStations()
+        watchLanguage()
         _walking.value = true
     }
     return START_STICKY
@@ -73,10 +86,11 @@ override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
 
 始めるときに起きること:
 
-1. **すぐに `startForeground`**: 決められた時間内に通知を出さないと、OS にアプリを止められます（[1-3](../01-kotlin-android/03-android-components.md)）
-2. **第三者のチャンネルのリストを取りに行く**（前回から 24 時間たっていれば）: API-CHANNEL-LIST で「散歩の開始時に取る、散歩中は取らない」と決めたとおりです（[6-5](../06-trust/05-verify-in-app.md)）
-3. **散歩の状態（`WalkSession`）を作る**: 距離・訪れたスポット・話した内容など、この散歩のあいだの状態を持ちます（3-3）
-4. **4 つの仕事を始める**: どれも `lifecycleScope` のコルーチンなので（[3-1](01-coroutines.md)）、散策を終えると一緒に止まります
+1. **散歩の計画（`WalkPlan`）を受け取る**: 計画の画面で決めたテーマ・時間・距離・寄りたい場所などです（何も決めなければ空の計画）。画面から始めたときは Intent に付けた JSON（`EXTRA_PLAN`）から、OS が作り直したとき（Intent が null）は端末に保存しておいた計画（`app.activeWalkPlan`）から読みます
+2. **すぐに `startForeground`**: 決められた時間内に通知を出さないと、OS にアプリを止められます（[1-3](../01-kotlin-android/03-android-components.md)）。通知の文は、アプリの言語に合わせて文字の資源（`R.string.notif_walk_started`）から取ります
+3. **第三者のチャンネルのリストを取りに行く**（前回から 24 時間たっていれば）: API-CHANNEL-LIST で「散歩の開始時に取る、散歩中は取らない」と決めたとおりです（[6-5](../06-trust/05-verify-in-app.md)）
+4. **散歩の状態（`WalkSession`）を作る**: 距離・訪れたスポット・話した内容など、この散歩のあいだの状態を持ちます（3-3）
+5. **5 つの仕事を始める**: どれも `lifecycleScope` のコルーチンなので（[3-1](01-coroutines.md)）、散策を終えると一緒に止まります
 
 | 仕事 | 何をするか |
 |---|---|
@@ -84,6 +98,7 @@ override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
 | `startTicker` | 3 秒ごとに天気を確かめ（取り直すのは 15 分ごと）、話すかどうか判断する（3-1・3-4） |
 | `startAmbient` | 設定・雰囲気・チャンネルに合わせて背景音を流す（第 4 部） |
 | `watchStations` | 散歩の途中でチャンネルが変わったら、新しいチャンネルにあいさつさせる |
+| `watchLanguage` | 散歩の途中でアプリの言語が変わったら、前の言語で取り置いた話を捨てる |
 
 ### 散歩の途中でのチャンネルの切り替え
 
@@ -96,7 +111,9 @@ private fun watchStations() = lifecycleScope.launch {
     app.stations.current.collect { station ->
         val s = session ?: return@collect
         if (s.stations.lastOrNull()?.station == station.key) return@collect
-        s.switchStation(station.key, trialNotice(station) + station.manifest.greeting)
+        app.diagnostics.event("station", "station" to station.key, "level" to station.talkLevel.name)
+        s.switchStation(station.key, greetingOf(station))
+        // … 準備役が調べかけていた筋を捨てる …
         maybeTalk()
     }
 }
@@ -114,6 +131,7 @@ override fun onDestroy() {
     ambient?.release()
     ambient = null
     session?.let(::finishWalk)
+    // … 地域の催しの取得・準備役の AI も止める …
     session = null
     _walking.value = false
     super.onDestroy()
@@ -138,26 +156,30 @@ override fun onDestroy() {
 | `START_STICKY` | 余裕ができたら作り直してほしい | 散策を始めたとき |
 | `START_NOT_STICKY` | 作り直さなくてよい | 「終了」で止めるとき |
 
-散歩の途中で止められても、作り直されれば新しい散歩として続きます。止められる前の分は、途中で保存した記録（`saveProgress`、3-4 の「区切り」）に残っています。
+散歩の途中で止められても、作り直されれば新しい散歩として続きます。作り直されたときの Intent は null なので、計画は端末に保存しておいたもの（`app.activeWalkPlan`。散歩を終えると消す）から読みます。読めなければ「散歩を再開できませんでした」の通知（`failToResume`）を出して止まります。止められる前の分は、途中で保存した記録（`saveProgress`、3-4 の「区切り」）に残っています。
 
 ## 通知
 
 ### 4 つのチャンネル
 
-[SanpoApp.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/app/src/main/java/io/github/duwenji/yorisoi/sanpoguide/SanpoApp.kt) が、起動時に 4 つの通知のチャンネルを作っています（[1-3](../01-kotlin-android/03-android-components.md)）。
+kit-walk の [WalkApplication.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/app/WalkApplication.kt) が、起動時に 4 つの通知のチャンネルを作っています（[1-3](../01-kotlin-android/03-android-components.md)）。名前と説明は文字の資源（`texts.getString(…)`）から取るので、アプリの言語で出ます。
 
 ```kotlin
 createNotificationChannel(
-    NotificationChannel(CHANNEL_CUE, "チャンネルの案内", NotificationManager.IMPORTANCE_HIGH).apply {
-        description = "選んだチャンネルが、場所や散歩の始まり・終わりに合わせて出すお知らせです"
+    NotificationChannel(CHANNEL_CUE, texts.getString(R.string.notif_channel_cue), NotificationManager.IMPORTANCE_HIGH).apply {
+        description = texts.getString(R.string.notif_channel_cue_note)   // 選んだチャンネルが、場所や散歩の始まり・終わりに合わせて出すお知らせです
     }
 )
-createNotificationChannel(NotificationChannel(CHANNEL_WALK, "散策モード", NotificationManager.IMPORTANCE_LOW))
-createNotificationChannel(NotificationChannel(CHANNEL_SPOT, "スポット案内", NotificationManager.IMPORTANCE_HIGH))
+createNotificationChannel(
+    NotificationChannel(CHANNEL_WALK, texts.getString(R.string.notif_channel_walk), NotificationManager.IMPORTANCE_LOW)   // 散策モード
+)
+createNotificationChannel(
+    NotificationChannel(CHANNEL_SPOT, texts.getString(R.string.notif_channel_spot), NotificationManager.IMPORTANCE_HIGH)  // スポット案内
+)
 // High importance keeps the default sound and vibration.
 createNotificationChannel(
-    NotificationChannel(CHANNEL_ALERT, "雷雨の予報", NotificationManager.IMPORTANCE_HIGH).apply {
-        description = "散策中に雷雨が近づいたとき、音で知らせます"
+    NotificationChannel(CHANNEL_ALERT, texts.getString(R.string.notif_thunder), NotificationManager.IMPORTANCE_HIGH).apply {   // 雷雨の予報
+        description = texts.getString(R.string.notif_channel_alert_note)   // 散策中に雷雨が近づいたとき、音で知らせます
     }
 )
 ```
@@ -181,13 +203,13 @@ private fun walkingNotification(text: String): Notification {
         this, 1, Intent(this, WalkService::class.java).setAction(ACTION_STOP),
         PendingIntent.FLAG_IMMUTABLE,
     )
-    return NotificationCompat.Builder(this, SanpoApp.CHANNEL_WALK)
-        .setSmallIcon(R.drawable.ic_walk)
-        .setContentTitle("散策中")
+    return NotificationCompat.Builder(this, WalkApplication.CHANNEL_WALK)
+        .setSmallIcon(app.profile.notificationIcon)
+        .setContentTitle(app.texts.getString(R.string.notif_walking))   // 散策中
         .setContentText(text)
         .setStyle(NotificationCompat.BigTextStyle().bigText(text))
         .setContentIntent(openAppIntent())
-        .addAction(0, "終了", stop)
+        .addAction(0, app.texts.getString(R.string.notif_end), stop)   // 終了
         .setOngoing(true)
         .setOnlyAlertOnce(true)
         .build()
@@ -197,7 +219,7 @@ private fun walkingNotification(text: String): Notification {
 | 指定 | 意味 |
 |---|---|
 | `Builder(this, CHANNEL_WALK)` | どのチャンネルの通知か |
-| `setSmallIcon` | ステータスバーに出る小さなアイコン（必須） |
+| `setSmallIcon` | ステータスバーに出る小さなアイコン（必須）。アプリごとに違うので、アプリが `WalkProfile` で渡す |
 | `BigTextStyle` | 長い文を、広げたときに全部見せる |
 | `setContentIntent` | 通知をタップしたら何をするか（アプリを開く） |
 | `addAction(…, "終了", stop)` | 通知に「終了」のボタンを付ける |
@@ -211,6 +233,7 @@ private const val NOTIFICATION_ID = 1
 // One slot for spot talks: each new spot replaces the last instead of piling up.
 private const val SPOT_NOTIFICATION_ID = 2
 private const val ALERT_NOTIFICATION_ID = 3
+private const val RESUME_ERROR_NOTIFICATION_ID = 4
 ```
 
 通知は **ID が同じなら上書き** されます。
@@ -225,7 +248,7 @@ private const val ALERT_NOTIFICATION_ID = 3
 PendingIntent は、「この Intent を、あとで、このアプリの代わりに実行してください」と **OS に預けておく依頼書** です。
 
 - `PendingIntent.getService(…, Intent(this, WalkService::class.java).setAction(ACTION_STOP), …)`: 押されたら、`ACTION_STOP` の付いた Intent で `WalkService` を呼ぶ → `onStartCommand` で `stopSelf()`
-- `PendingIntent.getActivity(…, Intent(this, MainActivity::class.java), …)`: タップされたら `MainActivity` を開く
+- `PendingIntent.getActivity(…, Intent(this, app.profile.mainActivity), …)`: タップされたらアプリの画面（SanpoGuide なら `MainActivity`）を開く。kit-walk はアプリの `MainActivity` を知らないので、アプリが `WalkProfile` で渡す
 
 `FLAG_IMMUTABLE` は、預けた Intent をほかのアプリが書き換えられないようにする指定で、Android 12 からは指定が必須です。
 
@@ -250,8 +273,12 @@ companion object {
     private val _walking = MutableStateFlow(false)
     val walking: StateFlow<Boolean> = _walking.asStateFlow()
 
-    fun start(context: Context) {
-        context.startForegroundService(Intent(context, WalkService::class.java))
+    fun start(context: Context, plan: WalkPlan) {
+        val app = context.applicationContext as WalkApplication
+        app.activeWalkPlan.save(plan)   // OS に作り直されたときのために残す
+        val intent = Intent(context, WalkService::class.java)
+            .putExtra(EXTRA_PLAN, WalkPlanJson.toJson(plan).toString())
+        context.startForegroundService(intent)
     }
 
     fun stop(context: Context) {
@@ -262,12 +289,12 @@ companion object {
 
 `companion object` の中のものは、Service のインスタンスがなくても使えます（[1-1](../01-kotlin-android/01-kotlin-syntax.md)）。`MainViewModel` は `WalkService.walking` を読むだけです（[2-2](../02-compose/02-state-viewmodel.md)）。Service が動いていてもいなくても、`walking` はいつも読めます。
 
-話した内容や散歩の数字（距離・時間）は、`SanpoApp` が持つ `CompanionFeed` に書き込み、画面はそれを StateFlow で読みます（`app.feed.add(…)`・`app.feed.update(s)`）。2-1 の `CompanionCard` に届く `live` と `lines` は、ここから来ています。
+話した内容や散歩の数字（距離・時間）は、`WalkApplication` が持つ `CompanionFeed` に書き込み、画面はそれを StateFlow で読みます（`app.feed.add(…)`・`app.feed.update(s)`）。2-1 の `CompanionCard` に届く `live` と `lines` は、ここから来ています。
 
 ```mermaid
 flowchart LR
     WS["WalkService"] -->|"_walking.value = …"| W["WalkService.walking<br/>（companion object）"]
-    WS -->|"app.feed.add / update"| F["CompanionFeed<br/>（SanpoApp）"]
+    WS -->|"app.feed.add / update"| F["CompanionFeed<br/>（WalkApplication）"]
     W --> VM["MainViewModel"]
     F --> VM
     VM --> UI["MainScreen・CompanionCard"]
@@ -299,7 +326,7 @@ mId='walk', mName=散策モ..., mDescription=, mImportance=2
 mId='weather_alert', mName=雷雨の..., mDescription=hasDescription , mImportance=4
 ```
 
-`SanpoApp` が作った 4 つのチャンネルです。`mImportance` の 2 が `IMPORTANCE_LOW`、4 が `IMPORTANCE_HIGH` です。チャンネルの案内と雷雨の予報には説明文（`description`）があることも分かります。`cue` の行がなければ、端末のアプリが素材の第 1 段より前の版（`versionCode` 1）です。
+`WalkApplication` が作った 4 つのチャンネルです。`mImportance` の 2 が `IMPORTANCE_LOW`、4 が `IMPORTANCE_HIGH` です。チャンネルの案内と雷雨の予報には説明文（`description`）があることも分かります。`cue` の行がなければ、端末のアプリが素材の第 1 段より前の版（`versionCode` 1）です。
 
 端末の「設定」→「アプリ」→「散策ガイド」→「通知」でも、4 つのチャンネルが並んでいるのを見られます。
 
@@ -318,7 +345,7 @@ ACTIVITY MANAGER SERVICES (dumpsys activity services)
 
 アプリで「散策をはじめる」を押してから、もう一度実行すると、`WalkService` の情報が表示されます。`isForeground=true` の行を探してください。フォアグラウンドサービスとして動いている印です。
 
-> 散策を始めると、AI のキーを設定していれば、あいさつのために AI が呼ばれます（AI のサービスの料金がかかります）。キーを設定していなければ、定型文で話します。
+> 散策を始めると、あいさつのために AI が呼ばれます。運営の AI なら 1 日に使える回数に数えられ、自分の AI のキーを設定していればそのサービスの料金がかかります。
 
 ### 4. 通知の「終了」で止める
 

@@ -62,7 +62,7 @@ flowchart LR
 | [3-1 Coroutines と Flow](03-walk/01-coroutines.md) | `suspend`、`launch`・`async`、スコープの選び方、`withContext(Dispatchers.IO)`、`Mutex`、Flow。練習用のテストで確かめる |
 | [3-2 常駐サービス](03-walk/02-service.md) | `WalkService` の一生、4 つの通知のチャンネル、PendingIntent、Service と画面の状態の共有。エミュレータでのぞく |
 | [3-3 位置情報とセンサー](03-walk/03-location-sensors.md) | Fused Location の 2 つの受け取り方、GPS の揺れを除く工夫、方位センサーと偏角、角度の計算の落とし穴 |
-| [3-4 「いま何を話すか」の判定](03-walk/04-maybe-talk.md) | `maybeTalk()` の 7 つの判断（＋チャンネルのきっかけ）と優先順位、話しすぎを防ぐしくみ、判断を小さな部品に分ける、enum の並び順の危うさ |
+| [3-4 「いま何を話すか」の判定](03-walk/04-maybe-talk.md) | `maybeTalk()` の 12 のルールと優先順位、話しすぎを防ぐしくみ、判断を小さな部品に分ける、enum の並び順の危うさ |
 
 ### 第 4 部 外の世界とつながる ✅
 

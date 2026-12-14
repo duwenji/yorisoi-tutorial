@@ -107,7 +107,7 @@ Android Studio のエミュレータの「Extended controls」→「Location」�
 | [WalkService.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/service/WalkService.kt) の `startLocationUpdates` | 10 秒・10m ごとの更新、`onDestroy` で止める | [3-2](../03-walk/02-service.md)、[3-3](../03-walk/03-location-sensors.md) |
 | [WalkSession.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/companion/WalkSession.kt) の `onLocation` | 精度の悪い位置を捨て、8m 未満の動きを足さない。30m の「錨」で休憩を判定 | [3-3](../03-walk/03-location-sensors.md) |
 | [Heading.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/map/Heading.kt) | 方位センサーがない端末では、歩いているときの `location.bearing` を使う | [3-3](../03-walk/03-location-sensors.md) |
-| [SpotRepository.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/SpotRepository.kt) | 300m 動いたら近くのスポットを検索し直す | [3-1](../03-walk/01-coroutines.md) |
+| [SpotRepository.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/SpotRepository.kt) | 500m 動いたら近くのスポットを検索し直す | [3-1](../03-walk/01-coroutines.md) |
 
 ## よくある間違い
 
