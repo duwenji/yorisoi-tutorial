@@ -1,6 +1,6 @@
 # 散策ガイドで学ぶ Kotlin・Android・TypeScript・AWS
 
-SanpoGuide（Android アプリ）と yorisoi-console（チャンネル管理システム）の 2 つのシステムを、そこで使われている技術を題材に学ぶチュートリアルです。SanpoGuide のアプリ側は yorisoi-platform と yorisoi-sanpoguide の 2 つのリポジトリに分かれます。同じ部品を使う 2 本目のアプリ CycleGuide（yorisoi-cycleguide）も、部品の使い回しの例として 5-5 で読みます。
+SanpoGuide（Android アプリ）と yorisoi-console（チャンネル管理システム）の 2 つのシステムを、そこで使われている技術を題材に学ぶチュートリアルです。SanpoGuide のアプリ側は yorisoi-platform と yorisoi-sanpoguide の 2 つのリポジトリに分かれます。同じ部品を使う 2 本目のアプリ CycleGuide（yorisoi-cycleguide）も、部品の使い回しの例として 5-5 で読みます。旅行で来た人向けの 3 本目のアプリ TabiGuide（旅行ガイド、yorisoi-tabiguide）も同じ部品で作られていますが、このチュートリアルで出てくるのは 10-6（クローズドテストへの参加）だけです。
 
 > SanpoGuide のアプリ側は、**yorisoi-platform**（エコシステム共通の方針・契約・共有部品）と **yorisoi-sanpoguide**（Android アプリとアプリ固有の文書）の 2 つのリポジトリに分かれています。第三のリポジトリ **yorisoi-console** は、チャンネル管理システムを実装します。このチュートリアルは学習用の説明であり正本ではありません。共通ルールは platform の方針・契約、console の実装判断は console の文書、アプリ固有の動作は SanpoGuide のコードと文書を参照してください。
 
@@ -142,7 +142,7 @@ flowchart LR
 | [10-3 Play Console の申告](10-play/03-console.md) | データ セーフティ（外に送れば「収集」）、フォアグラウンドサービスの申告、プライバシーポリシー、ストアの掲載情報、送る情報を変えたときの順番 |
 | [10-4 API で出す](10-play/04-api.md) | サービス アカウント、認証と認可の分担、JWT とアクセス トークン、編集（edit）にまとめて確かめてから確定、`tools/play.mjs`。JWT を手で作る |
 | [10-5 Play Integrity](10-play/05-integrity.md) | 本物のアプリかを確かめる、Standard request と `requestHash`、サーバーで読み解いて確かめる、開発用と本番、判定に頼りすぎない |
-| [10-6 クローズドテストに参加する](10-play/06-join-closed-test.md) | テスターのための手順。Google グループ yorisoi-guide@googlegroups.com に入る、使う 3 つのページ（グループ・テスト参加・ストア）、テスターになって Play ストアのアプリで入れる、入らないときの確かめ方、14 日続けてほしいこと、抜け方 |
+| [10-6 クローズドテストに参加する](10-play/06-join-closed-test.md) | テスターのための手順（散策ガイド・CycleGuide・旅行ガイド）。Google グループ yorisoi-guide@googlegroups.com に入る、使う 3 つのページ（グループ・テスト参加・ストア）、テスターになって Play ストアのアプリで入れる、入らないときの確かめ方、14 日続けてほしいこと、抜け方 |
 
 ### 第 11 部 GitHub で開発を回す ✅
 
@@ -187,7 +187,7 @@ flowchart LR
 
 別リポジトリのコードや文書へのリンクは、GitHub 上でも開けるよう `main` のファイル・フォルダリンクにしています。手元でコードを追う場合は、[開発環境の準備](00-overview/03-setup.md)にあるとおり、3 つのリポジトリを同じ親フォルダに置いてください。シェルの例にある `../yorisoi-*` は、そのローカル配置で使うパスです。
 
-yorisoi-platform 以外のリポジトリ（SanpoGuide・CycleGuide・管理システム・このチュートリアル）は非公開です。リンク先を開けるのは、リポジトリに招かれた人だけです。
+yorisoi-platform 以外のリポジトリ（SanpoGuide・CycleGuide・TabiGuide・管理システム・このチュートリアル）は非公開です。リンク先を開けるのは、リポジトリに招かれた人だけです。
 
 コードは日々変わるので、行番号ではなく **ファイルと関数の名前** で場所を示しています。リンク先で見つからないときは、関数名で検索してください。見直しの手順は [MAINTENANCE.md](MAINTENANCE.md) にあります。
 
