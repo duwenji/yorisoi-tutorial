@@ -193,5 +193,5 @@ flowchart LR
 
 | 項目 | 値 |
 |---|---|
-| 最後に照合した日 | 2026-11-23 |
-| 照合したコミット | yorisoi-platform `a7384ca`・yorisoi-sanpoguide `570d679`・yorisoi-console `acea8db`・yorisoi-cycleguide `e8de2d5` |
+| 最後に照合した日 | 2026-12-15 |
+| 照合したコミット | yorisoi-platform `81d3c87`・yorisoi-sanpoguide `77defe7`・yorisoi-console `bf9a537`・yorisoi-cycleguide `02db660` |

@@ -18,10 +18,10 @@
 [README.md](README.md) の「照合したコミット」から今の `main` までの差分を見ます。
 
 ```sh
-cd ../yorisoi-platform && git pull && git log --oneline a7384ca..main
-cd ../yorisoi-sanpoguide && git pull && git log --oneline 570d679..main
-cd ../yorisoi-console && git pull && git log --oneline acea8db..main
-cd ../yorisoi-cycleguide && git pull && git log --oneline e8de2d5..main
+cd ../yorisoi-platform && git pull && git log --oneline 81d3c87..main
+cd ../yorisoi-sanpoguide && git pull && git log --oneline 77defe7..main
+cd ../yorisoi-console && git pull && git log --oneline bf9a537..main
+cd ../yorisoi-cycleguide && git pull && git log --oneline 02db660..main
 ```
 
 ファイル名だけを見るなら `git diff --stat <前回>..main` が便利です。
@@ -69,10 +69,10 @@ grep -rn "fun channelList\|export function verifyChannelList\|export async funct
 依存ライブラリの版が上がっていたら、該当する技術カード（`ref/`）の「版と公式ドキュメント」の表を直し、「最小の使い方」が今の版でも動くかを確かめます。AWS のサービスは、上限（例: KMS の Sign は 4,096 バイト）や料金が変わることがあるので、公式ドキュメントと料金のページも見直します。
 
 ```sh
-cd ../yorisoi-platform && git diff a7384ca..main -- '*.gradle.kts' gradle/
-cd ../yorisoi-sanpoguide && git diff 570d679..main -- '*.gradle.kts' gradle/
-cd ../yorisoi-console && git diff acea8db..main -- '**/package.json'
-cd ../yorisoi-cycleguide && git diff e8de2d5..main -- '*.gradle.kts' gradle/
+cd ../yorisoi-platform && git diff 81d3c87..main -- '*.gradle.kts' gradle/
+cd ../yorisoi-sanpoguide && git diff 77defe7..main -- '*.gradle.kts' gradle/
+cd ../yorisoi-console && git diff bf9a537..main -- '**/package.json'
+cd ../yorisoi-cycleguide && git diff 02db660..main -- '*.gradle.kts' gradle/
 ```
 
 ### 7. GitHub の設定とワークフローを確かめる
@@ -80,10 +80,10 @@ cd ../yorisoi-cycleguide && git diff e8de2d5..main -- '*.gradle.kts' gradle/
 第 11 部は、ワークフローのファイルと、GitHub の上の設定（コードの外にあるもの）を説明しています。ワークフローの差分と、設定の今の値を見ます。
 
 ```sh
-cd ../yorisoi-platform && git diff a7384ca..main -- .github/ .gitattributes .gitignore site/_config.yml
-cd ../yorisoi-sanpoguide && git diff 570d679..main -- .github/ .gitattributes .gitignore
-cd ../yorisoi-console && git diff acea8db..main -- .github/ .gitattributes .gitignore
-cd ../yorisoi-cycleguide && git diff e8de2d5..main -- .github/ .gitattributes .gitignore
+cd ../yorisoi-platform && git diff 81d3c87..main -- .github/ .gitattributes .gitignore site/_config.yml
+cd ../yorisoi-sanpoguide && git diff 77defe7..main -- .github/ .gitattributes .gitignore
+cd ../yorisoi-console && git diff bf9a537..main -- .github/ .gitattributes .gitignore
+cd ../yorisoi-cycleguide && git diff 02db660..main -- .github/ .gitattributes .gitignore
 
 for r in yorisoi-platform yorisoi-sanpoguide yorisoi-console yorisoi-cycleguide; do
   echo "== $r"
@@ -110,7 +110,7 @@ gh api repos/duwenji/yorisoi-sanpoguide/releases --jq length
 8-1 の図（`08-aws/images/`）は、yorisoi-console の `docs/design/diagrams/` のコピーです。console の図が描き直されていたら、コピーし直します。`infra/` が変わったのに図が描き直されていなければ、console の図（`npm run diagrams -w infra`）が古いので、先に console で描き直してもらいます。
 
 ```sh
-cd ../yorisoi-console && git diff --stat acea8db..main -- docs/design/diagrams/ infra/lib/ infra/bin/
+cd ../yorisoi-console && git diff --stat bf9a537..main -- docs/design/diagrams/ infra/lib/ infra/bin/
 cp ../yorisoi-console/docs/design/diagrams/*.png ../yorisoi-tutorial/08-aws/images/
 ```
 
