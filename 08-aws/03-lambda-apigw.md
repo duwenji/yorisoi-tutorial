@@ -154,7 +154,7 @@ flowchart LR
     GW -. "確認に失敗" .-> R401["401（Lambda は呼ばれない）"]
 ```
 
-- **`/api/{proxy+}` を `ANY` で 1 つの Lambda に**: 66 の操作を、全部 1 つの Lambda に渡す。振り分けは Lambda の中のルーター（[7-3](../07-typescript/03-openapi.md) の `router.ts`）が行う
+- **`/api/{proxy+}` を `ANY` で 1 つの Lambda に**: 110 の操作を、全部 1 つの Lambda に渡す。振り分けは Lambda の中のルーター（[7-3](../07-typescript/03-openapi.md) の `router.ts`）が行う
 - **JWT の確認**（`HttpJwtAuthorizer`）: 画面が付けてくるログインのトークン（JWT、[8-4](04-cognito.md)）を、API Gateway が確かめる。発行元（`issuer`、この Cognito のユーザープール）と、宛先（`jwtAudience`、この画面のクライアント）と、期限。合わなければ、Lambda を呼ばずに `401` を返す
 - **流量の制限**（throttling）: 1 秒に 20 回（一瞬なら 40 回）まで。超えたら `429`。ログインを開いたときの備え（ARCH-001 A-18）
 - 画面と同じ CloudFront の `/api/*` から入る（[8-6](06-s3-cloudfront.md)）。画面と API が同じ場所（オリジン）にあるので、ブラウザの面倒な決まり（CORS）が要らない
@@ -163,7 +163,7 @@ flowchart LR
 
 操作ごとに Lambda を分ける作り方もあります。管理システムが 1 つにまとめているのは、
 
-- 66 の操作が、同じデータベースの部品や、同じ確かめの関数（`ifMatch`・`requireOperator`）を使う
+- 110 の操作が、同じデータベースの部品や、同じ確かめの関数（`ifMatch`・`requireOperator`）を使う
 - 1 つにまとめれば、コールドスタートの回数が減る（どの操作でも同じ実行環境が温まる）
 - テストでは、ルーター（`route`）に要求を渡すだけで、API 全体を確かめられる（[7-4](../07-typescript/04-testing.md)）
 

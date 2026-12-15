@@ -28,7 +28,7 @@ flowchart LR
 | 文書 | 役割 |
 |---|---|
 | [API-001（console-api.md）](https://github.com/duwenji/yorisoi-console/blob/main/docs/contracts/console-api.md) | 人が読む契約書。決定事項（C-1・C-2…）、状態の移り変わり、権限、エラーの意味。**正本** |
-| [console.openapi.yaml](https://github.com/duwenji/yorisoi-console/blob/main/docs/contracts/api/console.openapi.yaml) | 同じ内容を、機械が読める形にしたもの。操作 66 個、データの形、エラーコード |
+| [console.openapi.yaml](https://github.com/duwenji/yorisoi-console/blob/main/docs/contracts/api/console.openapi.yaml) | 同じ内容を、機械が読める形にしたもの。操作 110 個、データの形、エラーコード |
 | [packages/api-types/src/schema.ts](https://github.com/duwenji/yorisoi-console/blob/main/packages/api-types/src/schema.ts) | OpenAPI から **生成した** TypeScript の型。手で書かない |
 
 OpenAPI の冒頭には、正本がどちらかが書いてあります。
