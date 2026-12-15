@@ -273,7 +273,12 @@ client.use(bearer);
 ```tsx
 const { data } = await api.POST('/api/channels/{channelId}/submissions', {
   params: { path: { channelId } },
-  body: { description, tags: split(tags) },
+  body: {
+    ...(description ? { description } : {}),
+    ...(tags ? { tags: split(tags) } : {}),
+    ...(regions ? { regions: split(regions) } : {}),
+    ...(note ? { note } : {}),
+  },
 });
 ```
 

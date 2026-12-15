@@ -9,7 +9,8 @@
 - 待ち行列（SQS）で、「すぐにはしなくてよい仕事」を切り離す
 - 失敗したらやり直し、何度やってもだめなら脇に置く（デッドレターキュー）
 - 同じ知らせが 2 回届いても、メールは 1 通だけにする（冪等）
-- SES でメールを送る。送る準備ができるまでは「記録だけ」にする
+- SES でメールを送る。送る準備ができていない開発用では「記録だけ」にする
+- はね返り・苦情を、宛先を見ずに記録する（設定セットと EventBridge）
 - 個人情報（メールアドレス）を、記録に残さない
 - 本番のドメインのメール: 届いたメールを Gmail に回し、返信はドメインの名前で出す
 - KMS のふりかえり: 管理システムの中での位置づけ
@@ -137,7 +138,7 @@ export async function deliver(ports: NotifyPorts, notice: Notice, attempt: numbe
   // … 送り先を調べる …
   let messageId: string;
   try {
-    messageId = await ports.send({ to, ...render(notice, ports.consoleUrl) });
+    messageId = await ports.send({ to, ...render(notice, ports.consoleUrl), tags: { publisher: notice.publisherId, notice: notice.noticeId, event: notice.event } });
   } catch (e) {
     if (attempt >= maxAttempts) {
       await ports.db.send(new TransactWriteCommand({ TransactItems: [record('notification.failed', { /* … */ })] }));
@@ -182,7 +183,8 @@ send: async (mail) => {
       FromEmailAddress: env('NOTIFY_FROM'),
       Destination: { ToAddresses: [mail.to] },
       Content: { Simple: { Subject: { Data: mail.subject, Charset: 'UTF-8' }, Body: { Text: { Data: mail.body, Charset: 'UTF-8' } } } },
-      // …
+      EmailTags: Object.entries(mail.tags).map(([Name, Value]) => ({ Name, Value })),
+      ConfigurationSetName: env('SES_CONFIGURATION_SET'),
     }),
   );
   return out.MessageId ?? '';
@@ -194,7 +196,7 @@ SES でメールを送るには、準備が要ります。
 - **送り主のドメインの確認**: 自分のドメイン（`example.com`）から送ってよいことを、DNS の設定で示す。なりすましのメールを送らせないため（ARCH-001 未決事項 No.1）。本番のドメイン `yorisoi-guide.com` は確認済み（下の「ドメインのメール」）。開発用にはドメインがない
 - **サンドボックスを出る**: 最初は「確認済みのアドレスにしか送れない」状態（サンドボックス）で、AWS に申し出て解除してもらう（console ARCH-001 未決事項 No.6）
 
-その準備ができるまで、管理システムは **`log` モード** で動いています（[8-2](02-cdk.md) の `config.notify`）。メールは送らず、「何を送るはずだったか」（件名と本文の長さ）だけをログに残します。**宛先と本文はログに書きません**。送信の準備ができたら、設定を `ses` に変えるだけで、本当に送るようになります。
+本番はこの 2 つを済ませ、`ses` で送っています。ドメインのない開発用は **`log` モード** で動きます（[8-2](02-cdk.md) の `config.notify`）。メールは送らず、「何を送るはずだったか」（件名と本文の長さ）だけをログに残します。**宛先と本文はログに書きません**。設定を `ses` に変えるだけで、本当に送るようになります。
 
 ### 個人情報を残さない
 
@@ -208,6 +210,22 @@ SES でメールを送るには、準備が要ります。
 - skips a publisher with no verified address, or one that has left（確認済みのアドレスがない、退会したチャンネル提供者には送らない）
 
 1 つ目のテストには、`expect(JSON.stringify(log)).not.toContain('alice@example.com')` という確かめもあります。**記録にメールアドレスが入っていないこと** を、テストで守っています。
+
+### はね返りと苦情を記録する
+
+送ったメールが届かなかったとき（**はね返り**、バウンス）や、受け取った人が迷惑メールと報告したとき（**苦情**）は、SES があとから知らせてきます。これを放っておくと、送り主の評判が下がり、SES に送信を止められることがあります（[技術カード: SES](../ref/ses.md)）。
+
+本番では、メールを **設定セット**（`ConfigurationSet`）を通して送ります。設定セットは、はね返りと苦情を EventBridge に流し、ルールが記録係の Lambda に渡します（[infra/lib/console-app.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/console-app.ts) の `NotifyFeedback`、DES-006 J-13）。
+
+```mermaid
+flowchart LR
+    N["notifier<br/>（メールを送る）"] -->|"タグ付きで送る"| SES["SES<br/>（設定セット）"]
+    SES -->|"はね返り・苦情"| EB["EventBridge<br/>（既定のバス）"]
+    EB -->|"ルール"| FB["NotifyFeedback<br/>feedback.ts"]
+    FB --> DB["DynamoDB<br/>操作の記録"]
+```
+
+ここで、送るときに付けた **タグ**（`publisher`・`notice`・`event`）が役に立ちます。SES の知らせにはタグがそのまま付いてくるので、[feedback.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/notify/feedback.ts) の `recordFeedback` は、**宛先のアドレスを見ずに**、どのチャンネル提供者のどの知らせだったかを操作の記録（`notification.bounced`・`notification.complained`）に残せます。EventBridge も同じ知らせを 2 回渡すことがあるので、`FEEDBACK#{messageId}` を条件つきで書いて、2 回目は `duplicate` で捨てます。上の `deliver` と同じ冪等の作りです。
 
 ## ドメインのメール: 受けて回し、ドメインの名前で返す
 
@@ -342,7 +360,7 @@ cd /c/Dev/apps/yorisoi-console
 npx vitest run api/test/notify.test.ts
 ```
 
-4 件のテストが通ります。テストでは、SES の代わりに、送ったメールを配列（`sent`）に記録する代役を使っています（[7-4](../07-typescript/04-testing.md) のメモリの代役）。
+6 件のテストが通ります。テストでは、SES の代わりに、送ったメールを配列（`sent`）に記録する代役を使っています（[7-4](../07-typescript/04-testing.md) のメモリの代役）。
 
 ### 2. 「送ったことがあるか」の確かめを外す
 
@@ -358,7 +376,7 @@ if ((await ports.db.send(new GetCommand({ TableName: ports.table, Key: key, Cons
      × sends once to the verified address and records it without the address
 Expected: "duplicate"
 Received: "sent"
-      Tests  1 failed | 3 passed (4)
+      Tests  1 failed | 5 passed (6)
 ```
 
 同じ知らせ（同じ `noticeId`）を 2 回渡すと、2 回とも送ってしまうことを、テストが見つけました。SQS がまれに同じメッセージを 2 回渡すと、チャンネル提供者に同じメールが 2 通届く不具合です。元に戻します。

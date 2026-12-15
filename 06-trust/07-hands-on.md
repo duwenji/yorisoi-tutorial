@@ -44,7 +44,7 @@ provider: sc1yajr5krpx5u2nb4x45rijsrnvvtizhwl
 [api/src/publish/local-cli.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/publish/local-cli.ts) が次のことをしました。
 
 1. テスト用のリストを作る（ルート鍵・署名鍵を新しく作り、鍵セットにルート鍵で署名する。`makeTestProvider`）
-2. 見本のチャンネルを 1 つ用意する（パッケージとアイコンは中身のない仮のファイル）
+2. 見本のチャンネルを 1 つ用意する（パッケージは、リストが写す項目だけを書いた `channel.json` の入った zip。アイコンは中身のない仮のファイル。アプリで使えるチャンネルではない）
 3. [6-4](04-two-tier-keys.md) で見た `publish` を、メモリの保存・フォルダへの書き出し・手元の鍵で動かす
 
 作られたファイルを見てみましょう。
@@ -56,7 +56,7 @@ find .local/site/public -type f
 ```
 .local/site/public/.well-known/sanpo-channels
 .local/site/public/icons/0f4636c7….png
-.local/site/public/pkg/14f0975c….zip
+.local/site/public/pkg/73ff66cb….zip
 .local/site/public/v1/channels.json
 ```
 
@@ -115,18 +115,21 @@ PASS V-06 channel ids are unique and well-formed — 1 channels
 PASS V-07 packages and icons match their SHA-256 and size — all files match
 PASS V-08 size limits are kept — list ≤ 1MB, packages ≤ 2MB, icons ≤ 100KB
 PASS V-09 every URL is HTTPS — 4 URLs
-PASS V-15 digest is small enough for KMS to sign — 251 bytes
+PASS V-15 digest is small enough for KMS to sign — 252 bytes
 PASS V-16 publisher changes are well-formed — 0 changes
 PASS V-19 collection ids are unique and well-formed, and their packages match — 0 collections
 PASS V-20 collections a channel declares are listed, new enough and granted to its publisher — 1 channels
 PASS V-21 media and resourcesSize are well-formed — media and resourcesSize are well-formed
 PASS V-25 collections’ tags, regions and grants match their packages — 0 collections
+PASS V-27 channels’ activities, genres and requires match their packages (API-CHANNEL-LIST) — 1 channels
+PASS V-29 minAppVersions name app ids with positive versions (API-CHANNEL-LIST) — 1 entries with minAppVersions
 ```
 
 - `--allow-local-http`: 本来 API-CHANNEL-LIST は HTTPS を求めますが、手元の確認のために `http://127.0.0.1` を許します。アプリのデバッグビルドが `http://localhost` などを許すのと同じです
 - V-05（巻き戻し）が SKIP なのは、「前回の `seq`」を渡していないからです。手順 4-3 で試します
-- V-15 の `251 bytes` は要約の大きさです。KMS の上限 4,096 バイトに対して十分小さいことが分かります
+- V-15 の `252 bytes` は要約の大きさです。KMS の上限 4,096 バイトに対して十分小さいことが分かります
 - V-19 以降は素材集の確認です（API-CHANNEL-LIST）。素材集の ID とパッケージ、チャンネルが宣言した素材集がリストにあって使ってよいか（V-20）、チャンネルの `media`・`resourcesSize`（V-21）、素材集のタグ・地域・利用許諾がパッケージと合うか（V-25）。見本には素材集がないので、数は 0 です
+- V-27 は、リストに写したチャンネルの過ごし方・ジャンル・必要な機能が、パッケージの `channel.json` と同じか。アプリはリストの写しでチャンネルを選ぶので、食い違うと選んだのと違うチャンネルが届きます。V-29 は、アプリごとの最低の版（`minAppVersions`）の形です（[8-2](../08-aws/02-cdk.md)）
 
 ## 手順 4. わざと壊す
 

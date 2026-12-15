@@ -9,6 +9,8 @@ import io.github.duwenji.yorisoi.core.format.StationCheck
 import io.github.duwenji.yorisoi.core.format.StationFiles
 import io.github.duwenji.yorisoi.core.format.StationOrigin
 import io.github.duwenji.yorisoi.core.format.StationValidator
+import io.github.duwenji.yorisoi.core.walk.prompts.WalkPrompts
+import io.github.duwenji.yorisoi.kit.channel.Station
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -65,8 +67,8 @@ class MyChannelPracticeTest {
     fun `the app builds the guide's system prompt from my slot and its own rules`() {
         val station = (check(myChannel()) as StationCheck.Ok).station
         val standard = BuiltInChannels.standard()
-        val vars = StationPrompts.guideSystemVars(StationPrompts.slots(station, standard), station.manifest.guideLength)
-        val system = Prompts.fromResources().render(Prompts.Guide.SYSTEM, vars)
+        val vars = Prompts.guideSystemVars(Station.slots(station, standard), station.manifest.guideLength)
+        val system = Prompts.fromResources().render(WalkPrompts.Guide.SYSTEM, vars)
         println(system)
         assertTrue(system.contains("穏やかな常連客"))            // 自分のスロット
         assertTrue(system.contains("100〜150字程度"))            // guide.length = short

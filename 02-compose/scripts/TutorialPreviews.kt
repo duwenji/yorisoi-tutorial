@@ -2,8 +2,9 @@ package io.github.duwenji.yorisoi.sanpoguide.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
-import io.github.duwenji.yorisoi.sanpoguide.companion.LiveWalk
-import io.github.duwenji.yorisoi.sanpoguide.companion.Utterance
+import io.github.duwenji.yorisoi.kit.walk.companion.LiveWalk
+import io.github.duwenji.yorisoi.kit.walk.companion.Utterance
+import io.github.duwenji.yorisoi.kit.walk.ui.CompanionCard
 import io.github.duwenji.yorisoi.kit.mood.Mood
 import io.github.duwenji.yorisoi.kit.mood.MoodTheme
 import io.github.duwenji.yorisoi.kit.mood.Place

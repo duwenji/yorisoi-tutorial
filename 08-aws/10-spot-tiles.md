@@ -15,7 +15,7 @@
 
 ## 何を作ったのか
 
-散策ガイドと CycleGuide は、近くのスポット（史跡・公園・お店など）を OpenStreetMap（OSM）から探します。[4-1](../04-outside/01-http-json.md) で見たように、もとは公開の **Overpass** のサーバーに、散歩のたびに問い合わせていました。Overpass はだれでも使える代わりに混みやすく、取れないことがあります。散策者の位置（検索の中心）も、そのたびに第三者のサーバーに届きます。
+3 つのアプリ（散策ガイド・CycleGuide・TabiGuide）は、近くのスポット（史跡・公園・お店など）を OpenStreetMap（OSM）から探します。[4-1](../04-outside/01-http-json.md) で見たように、もとは公開の **Overpass** のサーバーに、散歩のたびに問い合わせていました。Overpass はだれでも使える代わりに混みやすく、取れないことがあります。散策者の位置（検索の中心）も、そのたびに第三者のサーバーに届きます。
 
 そこで、運営が **日本全体のスポットを週に 1 回まとめて作り、地域ごとの小さなファイル（タイル）にして配る** ことにしました。決めたことは platform の [API-SPOT-TILES](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-SPOT-TILES.md)、タイルの形は [API-SPOT-TILES](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-SPOT-TILES.md) にあります。コードは yorisoi-console の [infra/lib/tiles-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/tiles-stack.ts) と [tiles/](https://github.com/duwenji/yorisoi-console/tree/main/tiles)、運用の手順は [docs/operations/spot-tiles.md](https://github.com/duwenji/yorisoi-console/blob/main/docs/operations/spot-tiles.md) です。
 
@@ -82,22 +82,27 @@ CDK では、タスクの大きさとコンテナを決めます（`tiles-stack.
 
 ```ts
 const task = new ecs.FargateTaskDefinition(this, 'Batch', {
-  cpu: config.cpu,                       // 4096（4 vCPU）
-  memoryLimitMiB: config.memoryMiB,      // 16384（16GB）
+  cpu: config.cpu,                       // 本番 4096（4 vCPU）、開発用 2048（2 vCPU）
+  memoryLimitMiB: config.memoryMiB,      // 本番 16384（16GB）、開発用 8192（8GB）
   ephemeralStorageGiB: config.diskGiB,   // 40（抽出とタイルを置くディスク）
   runtimePlatform: { cpuArchitecture: ecs.CpuArchitecture.X86_64, operatingSystemFamily: ecs.OperatingSystemFamily.LINUX },
 });
-task.addContainer('make', {
+const container = task.addContainer('make', {
   // Built for x86-64 Fargate, whatever machine deploys it.
   image: ecs.ContainerImage.fromAsset(tilesDir, { platform: ecrAssets.Platform.LINUX_AMD64 }),
   logging: ecs.LogDrivers.awsLogs({ streamPrefix: 'tiles', logGroup: new logs.LogGroup(this, 'BatchLogs', { /* … */ }) }),
-  environment: { BUCKET: bucket.bucketName, DISTRIBUTION_ID: distribution.distributionId },
+  environment: {
+    BUCKET: bucket.bucketName,
+    DISTRIBUTION_ID: distribution.distributionId,
+    EXTRACT: config.extract,
+    ...(config.prefectures ? { PREFECTURES: config.prefectures.join(' ') } : {}),
+  },
 });
 ```
 
 - `ContainerImage.fromAsset(tilesDir)`: `tiles/` の Dockerfile から、配備のときにイメージを組み立てて ECR（コンテナの置き場）に上げる。だから配備には Docker が要る。合成（`cdk synth`）だけなら要らない
 - `platform: LINUX_AMD64`: Apple Silicon などの Arm の PC から配備しても、x86-64 のイメージを作る
-- 置き場所（バケット）と配信（CloudFront）の名前は、Lambda と同じく環境変数で渡す（[8-3](03-lambda-apigw.md)）
+- 置き場所（バケット）と配信（CloudFront）の名前は、Lambda と同じく環境変数で渡す（[8-3](03-lambda-apigw.md)）。どの抽出を使うか（`EXTRACT`。本番は日本全体、開発用は関東）と、開発用で使う都道府県（`PREFECTURES`）も同じく渡す
 
 権限も Lambda と同じ考え方です。タスクが引き受けるロールに、要るものだけを与えます。
 
@@ -445,7 +450,7 @@ CDK の `weekDay: 'WED'` と `timeZone` が、cron の式とタイムゾーン�
 npx vitest run infra/test/tiles-stack.test.ts
 ```
 
-7 つのテストが通ります。[infra/test/tiles-stack.test.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/test/tiles-stack.test.ts) の最後のテストが、NAT ゲートウェイがないことを守っています。
+12 のテストが通ります。[infra/test/tiles-stack.test.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/test/tiles-stack.test.ts) の最後のテストが、NAT ゲートウェイがないことを守っています。
 
 ```ts
 it('pays for no NAT gateway', () => {
@@ -458,7 +463,7 @@ it('pays for no NAT gateway', () => {
 ```
  × pays for no NAT gateway
 AssertionError: expected [ Array(1) ] to have a length of +0 but got 1
-      Tests  1 failed | 6 passed (7)
+      Tests  1 failed | 11 passed (12)
 ```
 
 月に数十 USD かかる変更が、配備の前にテストで止まりました。確かめたら元に戻します。

@@ -38,7 +38,7 @@ class ChannelSync(
     private val appVersion: Int,
     private val now: () -> Instant,
     private val allowLocalHttp: Boolean = false,
-    // … 素材の段階（mediaStage）、今いる大まかな地域（region）、アプリの種類（profile）…
+    // … 素材の段階（mediaStage）、今いる大まかな地域（region）、アプリの種類（profile）、内蔵のリスト（builtIn）、空き容量（freeBytes）…
 )
 ```
 
@@ -50,18 +50,20 @@ B では、使う側が依存を渡します。アプリでは本物を、テス
 
 ## アプリでは本物を渡す
 
-[ThirdPartyChannels.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-channel/src/main/kotlin/io/github/duwenji/yorisoi/kit/channel/remote/ThirdPartyChannels.kt) が `ChannelSync` を作ります。`ThirdPartyChannels` も依存を受け取るだけで、本物を選ぶのはアプリの `SanpoApp` です。
+[ThirdPartyChannels.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-channel/src/main/kotlin/io/github/duwenji/yorisoi/kit/channel/remote/ThirdPartyChannels.kt) が `ChannelSync` を作ります。`ThirdPartyChannels` も依存を受け取るだけで、本物を選ぶのは kit-walk の `WalkApplication` です（[1-3](../01-kotlin-android/03-android-components.md)）。
 
 ```kotlin
 channels = ThirdPartyChannels(
     dir = File(filesDir, "channels"),
-    http = OkHttpProviderHttp("SanpoGuide/${BuildConfig.VERSION_NAME}"),
+    http = OkHttpProviderHttp(profile.userAgent),
     verifier = TinkEd25519,
-    profile = SanpoProfile.of(BuildConfig.VERSION_CODE),
-    allowLocalHttp = BuildConfig.DEBUG,
+    profile = profile.app,
+    allowLocalHttp = profile.debug,
     // … 従量制の回線か、組み込みの標準チャンネル、スコープ、開発者モード、今いる大まかな地域 …
 )
 ```
+
+`profile` は、アプリ（散策ガイドなら `SanpoApp`）が渡した `WalkProfile` です。依存を外から受け取る形が、何段にも重なっています。`ChannelSync` は `ThirdPartyChannels` から、`ThirdPartyChannels` は `WalkApplication` から、`WalkApplication` はアプリから、アプリごとに違うもの（名前・版・アプリの種類）を受け取ります。
 
 `ThirdPartyChannels` は、受け取ったものを `ChannelSync` にそのまま渡し、時計だけは本物（`Instant::now`）を入れます。
 
@@ -93,7 +95,7 @@ private fun newSync() = ChannelSync(ChannelStore(folder.root), http, TinkEd25519
 | 通信 `http` | OkHttp でインターネットへ | `files`（メモリの中の表）から返す。なければ「404」 |
 | 時刻 `now` | 端末の時計 | 変数 `clock`。テストが好きなように進められる |
 | 保存先 `store` | アプリのフォルダ | JUnit が用意する使い捨てのフォルダ |
-| アプリの版 | `BuildConfig.VERSION_CODE` | 1（古いアプリを試すときは 0） |
+| アプリの版 | アプリの `BuildConfig.VERSION_CODE`（`WalkProfile` 経由） | 1（古いアプリを試すときは 0） |
 | アプリの種類 `profile` | `SanpoProfile`（散策ガイド） | `walkProfile(1)`（テスト用の散歩のアプリ） |
 
 `ProviderHttp` は 1-1 で見た `fun interface`（関数を 1 つだけ持つインターフェース）なので、ラムダ 1 つで代役を作れます。
@@ -121,7 +123,7 @@ fun `an expired list stops its channels and is said once`() {
 3. **時計を 15 日進める**（`clock = clock.plus(Duration.ofDays(15))`）
 4. 取得し直すと、通信は失敗し（`fetch_failed`）、手元のリストは期限切れなので、そのチャンネルは使えなくなっている
 
-本物の時計とインターネットでは、このテストは書けません。依存を外から受け取っているから、「15 日後」「リストのサーバーが落ちている」という状況を、一瞬で、何度でも作れます。11 件のテストが 1 秒かからずに終わります。
+本物の時計とインターネットでは、このテストは書けません。依存を外から受け取っているから、「15 日後」「リストのサーバーが落ちている」という状況を、一瞬で、何度でも作れます。16 件のテストが 1 秒かからずに終わります。
 
 第 6 部の `publish` が保存先・CDN・署名を引数で受け取り、手元では代役で動いた（[6-4](../06-trust/04-two-tier-keys.md)）のも、同じ考え方です。TypeScript でも Kotlin でも、この作りが使われています。
 
@@ -145,63 +147,75 @@ class Narration(private val producers: Producers, private val station: () -> Sta
 class WalkCompanion(
     private val guides: GuideRepository,
     private val history: HistoryStore,
+    private val pack: WalkPromptPack,
     private val prompts: PromptTemplates,
     /** The current mood for the companion's tone, or null when the user has turned moods off. */
     private val mood: () -> Mood? = { null },
     /** Whether the user allows coordinates to go to the AI (off by default). */
     private val shareLocation: () -> Boolean = { false },
+    /** The spots around now (platform REQ-NEARBY-TALK F-9). */
+    private val nearby: () -> List<NearbyHighlight> = { emptyList() },
+    // … 空と天気（skies）、語り手の型（style）…
 )
 ```
 
-`SanpoApp` では、こう渡しています。
+`WalkApplication` では、こう渡しています。
 
 ```kotlin
 companion = WalkCompanion(
-    guides, history, prompts,
+    guides, history, profile.prompts, prompts,
     mood = { mood.mood.value.takeIf { stations.current.value.moodTone } },
     shareLocation = { settings.settings.value.shareLocationWithAi },
+    nearby = { surroundings.now() },
+    skies = skies,
+    style = { settings.settings.value.narratorStyle },
 )
 // …
 narration = Narration(producers, station = { stations.current.value }, mood = { mood.mood.value })
 ```
 
-`WalkCompanion` は StateFlow も `SettingsRepository` も知りません。「今の雰囲気（使わない設定なら null）」「位置を AI に渡してよいか」を、聞けば答えてくれる関数があることだけを知っています。必要なことだけを知っている部品は、テストしやすく、変更にも強くなります。
+`WalkCompanion` は StateFlow も `SettingsRepository` も知りません。「今の雰囲気（使わない設定なら null）」「位置を AI に渡してよいか」「今まわりにある見どころ」を、聞けば答えてくれる関数があることだけを知っています。必要なことだけを知っている部品は、テストしやすく、変更にも強くなります。
 
 > `WalkCompanion` と `GuideRepository` は、チャンネルを関数で受け取りません。素材の出どころを共通の形（`Producer`、MATERIALS D-3）にまとめているので、チャンネルは素材の要求と一緒に渡します。
 
-## 全体をつなぐ: SanpoApp
+## 全体をつなぐ: WalkApplication
 
-では、部品をだれが作ってつなぐのか。散策ガイドでは、それが `SanpoApp.onCreate()` です（[1-3](../01-kotlin-android/03-android-components.md)）。
+では、部品をだれが作ってつなぐのか。散策ガイドでは、それが kit-walk の `WalkApplication.onCreate()` です（[1-3](../01-kotlin-android/03-android-components.md)）。アプリの `SanpoApp` は `WalkProfile` を渡すだけなので、旅行ガイドも同じ `onCreate()` で部品をつなぎます。
 
 ```kotlin
 override fun onCreate() {
     super.onCreate()
-    settings = SettingsRepository(this)
+    // … 言語の設定 …
+    val builtIn = profile.channels.load()
+    settings = SettingsRepository(this) { id -> builtIn.firstOrNull { it.id == id }?.manifest?.events }
     diagnostics = SessionRecorder(File(filesDir, "diagnostics"), startType = "walk_start", endType = "walk_end") { /* … */ }
     spotCache = SpotCache(File(cacheDir, "spots"))
     spots = SpotRepository(OverpassClient(overpassHttp()), shops = { stations.current.value.searchedKinds }, cache = spotCache, /* … */)
-    prompts = Prompts.fromResources()
+    prompts = profile.prompts.fromResources()
     val developerMode = settings.settings.map { it.developerMode }.stateIn(appScope, SharingStarted.Eagerly, settings.settings.value.developerMode)
     channels = ThirdPartyChannels(dir = File(filesDir, "channels"), /* …上で見た本物… */)
     val choice = settings.settings.map { it.channelChoice }.stateIn(appScope, SharingStarted.Eagerly, settings.settings.value.channelChoice)
-    stations = StationRepository(BuiltInStations.load(), BuiltInStations.STANDARD, choice, appScope, channels.stations)
+    stations = StationRepository(builtIn, profile.channels.standardId, choice, appScope, channels.stations)
     // …
     aiUsage = AiUsage.of(this)
-    relay = OperatorAi.create(this, BuildConfig.AI_RELAY_URL, BuildConfig.PLAY_CLOUD_PROJECT_NUMBER)
-    guides = GuideRepository(settings, prompts, aiUsage, relay)
-    speaker = Speaker(this)
+    relay = OperatorAi.create(this, profile.urls.aiRelay, profile.urls.playCloudProject, plusPlan)
+    guides = GuideRepository(settings, profile.prompts, prompts, aiUsage, relay, where = { /* 今の位置 */ })
+    // … 準備役（agent）…
+    speaker = Speaker(this, AppLocales.voiceLocale(Languages.current))
     photos = SpotPhotos(this)
     history = HistoryStore(this)
     mood = MoodSource(spots, feed.weather, appScope)
-    companion = WalkCompanion(guides, history, prompts, /* … */)
+    companion = WalkCompanion(guides, history, profile.prompts, prompts, /* … */)
     val producers = Producers(
         listOf(
-            AiGuideProducer(guides, settings),
+            AiGuideProducer(guides, settings, surroundings, /* … */),
             AiCompanionProducer(companion, settings),
             FallbackTextProducer(prompts, companion),
             CommonsPhotoProducer(photos, settings),
             AmbientProducer(),
             MoodSceneProducer(),
+            StudioProducer { local.feed.value },
+            NoteProducer { local.feed.value },
         ),
         log = { message, e -> /* … */ },
     )
@@ -210,13 +224,14 @@ override fun onCreate() {
 }
 ```
 
-上から順に、**先に要る部品から作って、次の部品に渡していく** だけです。`stations` は `settings`（から作った `choice`）と `channels` を、`guides` は AI の回数（`aiUsage`）と運営の AI の中継（`relay`）を、組み込みの素材の出どころ（`AiGuideProducer` など）は `guides`・`companion`・`photos` を使うので、その後に作ります。最後の `narration` が、それらをまとめて使います。
+上から順に、**先に要る部品から作って、次の部品に渡していく** だけです。`stations` は `settings`（から作った `choice`）と `channels` を、`guides` は AI の回数（`aiUsage`）と運営の AI の中継（`relay`）を、組み込みの素材の出どころ（`AiGuideProducer` など）は `guides`・`companion`・`photos` を使うので、その後に作ります。最後の `narration` が、それらをまとめて使います。アプリごとに違うもの（プロンプト・パック、組み込みのチャンネル、つなぐ先）は、すべて `profile` から取ります。
 
-このように、DI のライブラリを使わず、手で部品を作ってつなぐやり方を **手動 DI**（Manual DI）と呼びます。部品をつなぐ場所（ここでは `SanpoApp`）を **コンポジション・ルート** と呼ぶこともあります。
+このように、DI のライブラリを使わず、手で部品を作ってつなぐやり方を **手動 DI**（Manual DI）と呼びます。部品をつなぐ場所（ここでは `WalkApplication.onCreate()`）を **コンポジション・ルート** と呼ぶこともあります。
 
 ```mermaid
 flowchart TB
-    APP["SanpoApp.onCreate()<br/>（部品を作ってつなぐ唯一の場所）"]
+    SA["SanpoApp<br/>（WalkProfile を渡すだけ）"] -->|"profile"| APP
+    APP["WalkApplication.onCreate()<br/>（部品を作ってつなぐ唯一の場所）"]
     APP --> S["SettingsRepository"]
     APP --> CH["ThirdPartyChannels"]
     CH --> CS["ChannelSync<br/>(store, http, verifier, now…)"]
@@ -233,14 +248,14 @@ flowchart TB
     APP --> N["Narration"]
     PR --> N
     ST -. "station = { … }" .-> N
-    VM["各 ViewModel・WalkService"] -. "(application as SanpoApp).◯◯" .-> APP
+    VM["各 ViewModel・WalkService"] -. "(application as WalkApplication).◯◯" .-> APP
 ```
 
 ## DI のライブラリとは
 
 Android では、部品をつなぐ仕事を自動でやってくれる DI のライブラリ（Google の **Hilt**、Kotlin 向けの **Koin** など）がよく使われます。部品に「これが必要」と印を付けておくと、ライブラリが順番を考えて作り、渡してくれます。
 
-散策ガイドはこれを使っていません（[architecture.md](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/docs/design/architecture.md) の図 1: 「DI ライブラリは使っていない」）。
+散策ガイドはこれを使っていません（[architecture.md](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/docs/design/architecture.md) の図 1 の下: 「DI ライブラリは使っていない」）。
 
 ## この構成の良いところと限界
 
@@ -248,32 +263,33 @@ Android では、部品をつなぐ仕事を自動でやってくれる DI の�
 |---|---|---|
 | 分かりやすさ | **普通の Kotlin のコードだけ**。`onCreate` を上から読めば、何が何に渡るか全部分かる | ライブラリの決まりと、裏で行われる処理を学ぶ必要がある |
 | 入れるもの | 何も要らない | ライブラリとその設定、コード生成 |
-| 部品が増えたとき | `SanpoApp` が長くなる。作る順番を自分で考える | ライブラリが順番を解決する |
+| 部品が増えたとき | `WalkApplication` が長くなる。作る順番を自分で考える | ライブラリが順番を解決する |
 | ViewModel のテスト | **しにくい**（下で説明） | ViewModel にも依存を渡す仕組みがある |
 
-### 限界: ViewModel が SanpoApp を直接見ている
+### 限界: ViewModel が WalkApplication を直接見ている
 
 `ChannelSync` や `WalkCompanion` は依存をコンストラクタで受け取っていて、テストしやすい作りでした。ところが ViewModel は違います。
 
 ```kotlin
 class MainViewModel(application: Application) : AndroidViewModel(application) {
-    private val app = application as SanpoApp
+    private val app = application as WalkApplication
     val settings: StateFlow<GuideSettings> = app.settings.settings
     // …
 }
 ```
 
-ViewModel は `by viewModels()` で Android が作るので、コンストラクタに好きな引数を足せません（足すには、作り方を教える「ファクトリー」を書く必要があります）。そこで散策ガイドは、`AndroidViewModel` で受け取った `application` を `SanpoApp` として扱い、部品を直接取り出しています。
+ViewModel は `by viewModels()` で Android が作るので、コンストラクタに好きな引数を足せません（足すには、作り方を教える「ファクトリー」を書く必要があります）。そこで kit-walk は、`AndroidViewModel` で受け取った `application` を `WalkApplication` として扱い、部品を直接取り出しています。
 
-その結果、`MainViewModel` をテストするには、本物の `SanpoApp`（とその全部品）が要ります。散策ガイドに ViewModel の単体テストがないのは、このためでもあります。
+その結果、`MainViewModel` をテストするには、本物の `WalkApplication`（とその全部品）が要ります。散策ガイドに ViewModel の単体テストがないのは、このためでもあります。
 
 その代わりに、散策ガイドは **判断のロジックを ViewModel や Service の外に出し**、依存を受け取る小さな部品にしてテストしています。
 
 | 部品 | 何を判断するか | テスト |
 |---|---|---|
-| `FacilityAdvisor` | 近くの施設を、いま案内するか | `FacilityAdvisorTest`（1-1 のハンズオン） |
-| `SpotChooser` | どのスポットを話題にするか | `SpotChooserTest` |
-| `WeatherChangeDetector`（platform の `kit-geo`） | 天気の急変を知らせるか | `WeatherChangeDetectorTest` |
+| `FacilityAdvisor`（kit-walk） | 近くの施設を、いま案内するか | `FacilityAdvisorTest`（1-1 のハンズオン） |
+| `SpotChooser`（kit-walk） | どのスポットを話題にするか | `SpotChooserTest` |
+| `TalkDecider`（kit-walk） | いま何を話すか（[3-4](../03-walk/04-maybe-talk.md)） | `TalkDeciderTest` |
+| `WeatherChangeDetector`（kit-geo） | 天気の急変を知らせるか | `WeatherChangeDetectorTest` |
 | `ChannelSync`（platform の `kit-channel`） | 第三者のチャンネルの取得と確認 | `ChannelSyncTest`（この章） |
 
 ViewModel と Service は、それらを呼んで結果を画面や声にする「つなぎ」に徹しています。**ロジックを Android の部品の外に出す** のは、DI のライブラリを使う場合でも有効な作り方です。
@@ -289,7 +305,7 @@ cd ../yorisoi-platform
 ./gradlew :kit-channel:test --tests '*ChannelSyncTest*'
 ```
 
-11 件のテストが通ります。レポート（`kit-channel/build/reports/tests/test/index.html`）の `ChannelSyncTest` を開くと、全体で 1 秒かからずに終わっているのが分かります。
+16 件のテストが通ります。レポート（`kit-channel/build/reports/tests/test/index.html`）の `ChannelSyncTest` を開くと、全体で 1 秒かからずに終わっているのが分かります。
 
 ### 2. テストの名前を眺める
 
@@ -322,7 +338,7 @@ git status
 ## つまずきやすいところ
 
 - **「今の時刻」も依存** です。`Instant.now()` や `System.currentTimeMillis()` をロジックの中で直接呼ぶと、時間に関わる振る舞いをテストできなくなります。散策ガイドは時刻を引数や関数で受け取っています
-- **変わる値は、値ではなく関数で渡す**: 作ったときの値に固定されてしまいます（`WalkCompanion` の `station`）
+- **変わる値は、値ではなく関数で渡す**: 作ったときの値に固定されてしまいます（`Narration` の `station`）
 - **ロジックを Activity・ViewModel・Service に書き込まない**: Android の部品の中のロジックは、テストしにくくなります
 
 ## 確認問題
@@ -335,16 +351,16 @@ git status
 </details>
 
 <details>
-<summary>問 2. <code>WalkCompanion</code> に <code>station: Station</code>（値）ではなく <code>station: () -&gt; Station</code>（関数）を渡すのはなぜですか。</summary>
+<summary>問 2. <code>Narration</code> に <code>station: Station</code>（値）ではなく <code>station: () -&gt; Station</code>（関数）を渡すのはなぜですか。</summary>
 
-チャンネルは散歩の途中でも変わるからです。値を渡すと作ったときのチャンネルに固定されますが、関数なら話すたびにその時点のチャンネルを聞けます。
+チャンネルは散歩の途中でも変わるからです。値を渡すと作ったときのチャンネルに固定されますが、関数なら素材を頼むたびにその時点のチャンネルを聞けます。
 
 </details>
 
 <details>
 <summary>問 3. 散策ガイドに ViewModel の単体テストがないのはなぜですか。代わりにどうしていますか。</summary>
 
-ViewModel が `SanpoApp` から部品を直接取り出しているので、テストするには本物の `SanpoApp` が要り、手軽に代役を渡せないからです。代わりに、判断のロジックを `FacilityAdvisor`・`ChannelSync` などの依存を受け取る部品に出し、そちらをテストしています。
+ViewModel が `WalkApplication` から部品を直接取り出しているので、テストするには本物の `WalkApplication` が要り、手軽に代役を渡せないからです。代わりに、判断のロジックを `FacilityAdvisor`・`ChannelSync` などの依存を受け取る部品に出し、そちらをテストしています。
 
 </details>
 

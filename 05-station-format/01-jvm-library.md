@@ -4,7 +4,7 @@
 
 ## この章で学ぶこと
 
-- コア（`core-format`・`core-prompt`）とプロンプト・パック（yorisoi-sanpoguide の `prompts`）が何を持っていて、なぜアプリ本体から切り出したのか
+- コア（`core-format`・`core-prompt`・`core-walk-prompts`）とプロンプト・パック（yorisoi-sanpoguide の `prompts`）が何を持っていて、なぜアプリ本体から切り出したのか
 - Android に依存しない作りにするための 3 つの工夫（差し替え口、`compileOnly`、クラスパスのリソース）
 - ファイルの集まりを抽象化する `StationFiles` と、その 3 つの実装
 - コードを「アプリの動きを変えずに」別のモジュールへ移すための進め方
@@ -13,36 +13,43 @@
 
 ## 3 つの JVM モジュールが持っているもの
 
-この部で扱うのは、Android に依存しない素の Kotlin（JVM）のモジュールのうち次の 3 つです（[1-2](../01-kotlin-android/02-gradle.md)）。コアの 2 つは yorisoi-platform に、プロンプト・パックは yorisoi-sanpoguide にあります。
+この部で扱うのは、Android に依存しない素の Kotlin（JVM）のモジュールのうち次の 4 つです（[1-2](../01-kotlin-android/02-gradle.md)）。コアの 3 つは yorisoi-platform に、プロンプト・パックは yorisoi-sanpoguide にあります。
 
 | モジュール | パッケージ | 中身 | 章 |
 |---|---|---|---|
 | `core-format`（yorisoi-platform） | `io.github.duwenji.yorisoi.core.format` | チャンネルのパッケージの形式と確認（`StationValidator`・`StationManifest`・`Slot`・`PackageArchive`・`PublisherSignature`）、素材・きっかけ・見せ方の確認（`Cues`・`CollectionReferences`）、エコシステムの語彙と互換性の判定（`Ecosystem`）、リストの文書の確認（`ProviderDocuments`） | [5-2](02-package-format.md)・[6-5](../06-trust/05-verify-in-app.md) |
 | 〃 | `…core.format.material` | 素材集の形式と確認、素材提供者の共通の形（`Collections`・`Resources`・`Producers`・`Regions`） | [5-4](04-materials-cues.md) |
-| `core-prompt`（yorisoi-platform） | `io.github.duwenji.yorisoi.core.prompt` | プロンプトのテンプレートの仕組み（`PromptTemplates`） | [4-3](../04-outside/03-ai.md) |
-| `:prompts`（プロンプト・パック、yorisoi-sanpoguide） | `io.github.duwenji.yorisoi.sanpoguide.prompt` | SanpoGuide のプロンプトの一覧（`Prompts`）、スロットの差し込み方（`StationPrompts`）、組み込みのチャンネル（`BuiltInChannels`）、審査の見本の場面（`ReviewSamples`） | [4-3](../04-outside/03-ai.md) |
-| 〃 | リソース | `sanpoguide/prompts/`（プロンプトの文面）、`sanpoguide/channels/`（組み込みの 6 つのチャンネル） | [4-3](../04-outside/03-ai.md) |
+| `core-prompt`（yorisoi-platform） | `io.github.duwenji.yorisoi.core.prompt` | プロンプトのテンプレートの仕組み（`PromptTemplates`）、どのアプリにも共通の枠（`CommonPrompts`） | [4-3](../04-outside/03-ai.md) |
+| `core-walk-prompts`（yorisoi-platform） | `io.github.duwenji.yorisoi.core.walk.prompts` | 歩くアプリ（SanpoGuide・TabiGuide）のプロンプト・パックの形。ファイルの名前とスロットの差し込み方（`WalkPrompts`）、ファイルの読み方と枠の値（`WalkPromptPack`） | [4-3](../04-outside/03-ai.md) |
+| `:prompts`（プロンプト・パック、yorisoi-sanpoguide） | `io.github.duwenji.yorisoi.sanpoguide.prompt` | SanpoGuide のプロンプト・パック（`Prompts`、`WalkPromptPack` を受け継ぐ）、組み込みのチャンネル（`BuiltInChannels`）、審査の見本の場面（`ReviewSamples`） | [4-3](../04-outside/03-ai.md) |
+| 〃 | リソース | `sanpoguide/prompts/`（プロンプトの文面。準備役の `agent/` も）、`sanpoguide/channels/`（組み込みの 6 つのチャンネル） | [4-3](../04-outside/03-ai.md) |
 
-コアは「チャンネルとは何か、どう確かめるか」という **エコシステム共通の決まりごと**、プロンプト・パックは「散歩の付き添いとして AI にどう話させるか」という **SanpoGuide の決まりごと** です。どちらにも、画面・位置情報・音・通信といった Android の機能は 1 つも入っていません。アプリ（`:app`）はプロンプト・パックに依存し、プロンプト・パックがコアを `api` で引き連れてきます。
+コアは「チャンネルとは何か、どう確かめるか」という **エコシステム共通の決まりごと**、プロンプト・パックは「散歩の付き添いとして AI にどう話させるか」という **SanpoGuide の決まりごと** です。どちらにも、画面・位置情報・音・通信といった Android の機能は 1 つも入っていません。アプリ（`:app`）はプロンプト・パックに依存し、プロンプト・パックがコア（と、組み込みのチャンネルを読む `kit-channel`、準備役の `core-agent`・`core-web`）を `api` で引き連れてきます。
+
+プロンプト・パックの Kotlin は、いまは 3 つのファイルだけです。ファイルの名前・読み方・スロットの差し込み方は、同じ歩くアプリの TabiGuide と共通なので `core-walk-prompts` に置き、SanpoGuide のプロンプト・パックは「どのフォルダの文面を読むか」と「枠に入れる値（散歩の連れ・スポット・80 字など）」だけを決めています。
 
 ## なぜ切り出したのか
 
 理由は 2 つあります。
 
 1. **管理システムでも同じコードを使うため**
-2. **2 本目の付き添いアプリ（自転車の CycleGuide）でもチャンネルを使うため**（ECOSYSTEM）
+2. **ほかの付き添いアプリ（自転車の CycleGuide・旅行者の TabiGuide）でもチャンネルを使うため**（ECOSYSTEM）
 
 ```mermaid
 flowchart LR
-    CORE["yorisoi-platform<br/>core-format・core-prompt<br/>（コア・素の JVM）"]
+    CORE["yorisoi-platform<br/>core-format・core-prompt<br/>core-walk-prompts<br/>（コア・素の JVM）"]
     PACK["yorisoi-sanpoguide<br/>:prompts<br/>（プロンプト・パック・素の JVM）"]
+    TPACK["yorisoi-tabiguide<br/>:prompts<br/>（TabiGuide のプロンプト・パック）"]
     CPACK["yorisoi-cycleguide<br/>:prompts<br/>（CycleGuide のプロンプト・パック）"]
-    CORE -->|"GitHub Packages<br/>api(libs.yorisoi.core.format)"| PACK
+    CORE -->|"GitHub Packages<br/>api(libs.yorisoi.core.walk.prompts) など"| PACK
+    CORE -->|"GitHub Packages"| TPACK
     CORE -->|"GitHub Packages"| CPACK
     PACK -->|"project(...)"| APP[":app<br/>散策ガイド"]
+    TPACK -->|"project(...)"| TAPP[":app<br/>TabiGuide"]
     CPACK -->|"project(...)"| CAPP[":app<br/>CycleGuide"]
     CORE -->|"GitHub Packages<br/>io.github.duwenji.yorisoi:core-format"| VAL["yorisoi-console<br/>validator（Kotlin の Lambda）"]
     PACK -->|"GitHub Packages<br/>io.github.duwenji.yorisoi.sanpoguide:prompts"| VAL
+    TPACK -->|"GitHub Packages<br/>io.github.duwenji.yorisoi.tabiguide:prompts"| VAL
     CPACK -->|"GitHub Packages<br/>io.github.duwenji.yorisoi.cycleguide:prompts"| VAL
 ```
 
@@ -53,9 +60,9 @@ flowchart LR
 
 [6-6](../06-trust/06-same-rules.md) で見たとおり、食い違いを防ぐいちばん確かな方法は **同じコードを使う** ことです。そのためには、そのコードが Android の上でも、AWS の Lambda（普通の JVM）の上でも動く必要があります。だからコアとプロンプト・パックは、Android に依存しない素の Kotlin（JVM）のライブラリになっています。
 
-2 つ目の理由で、コアとプロンプト・パックを分けています。チャンネルの形式はどのアプリでも同じなのでコアに、散歩の場面の見本や SanpoGuide のプロンプトの文面はそのアプリのものなのでプロンプト・パックに置きます。CycleGuide は、同じコアに自分のプロンプト・パック（yorisoi-cycleguide の `prompts`）を足しています。管理システムは、チャンネルの過ごし方（`activities`）を見て、散歩なら SanpoGuide の、自転車なら CycleGuide のプロンプト・パックで見本を作ります（両方なら両方）。パッケージ名も、コアとキットは `io.github.duwenji.yorisoi.core.*`・`io.github.duwenji.yorisoi.kit.*`、プロンプト・パックとアプリは `io.github.duwenji.yorisoi.sanpoguide.*` と分けています（ECOSYSTEM E-22）。
+2 つ目の理由で、コアとプロンプト・パックを分けています。チャンネルの形式はどのアプリでも同じなのでコアに、散歩の場面の見本や SanpoGuide のプロンプトの文面はそのアプリのものなのでプロンプト・パックに置きます。CycleGuide と TabiGuide も、同じコアに自分のプロンプト・パック（yorisoi-cycleguide・yorisoi-tabiguide の `prompts`）を足しています。管理システムは、チャンネルの過ごし方（`activities`）を見て、散歩なら SanpoGuide の、自転車なら CycleGuide の、旅行なら TabiGuide のプロンプト・パックで見本を作ります（いくつもなら、そのすべて）。パッケージ名も、コアとキットは `io.github.duwenji.yorisoi.core.*`・`io.github.duwenji.yorisoi.kit.*`、プロンプト・パックとアプリは `io.github.duwenji.yorisoi.sanpoguide.*` と分けています（ECOSYSTEM E-22）。
 
-Android の部品（見た目・音声・地図・AI の呼び出し・その場の素材・季節の歌など）は、同じく yorisoi-platform の **キット**（`kit-ui`・`kit-voice`・`kit-llm`・`kit-geo`・`kit-mood`・`kit-local-materials`・`kit-songs`）にあります。話す判断のルールとゲート・散歩の記録（`kit-companion`）、アプリの中のチャンネル（取り込み・素材・きっかけ、`kit-channel`）、暦（`kit-calendar`）、準備役を動かす部品（`kit-web`・`kit-agent`・`kit-agent-tools`、[4-6](../04-outside/06-agent.md)）もキットで、こちらは素の JVM です。準備役の部品が素の JVM なのは、管理システムの機械審査が、アプリと同じコードで準備役を動かすためです。キットもコアと一緒に GitHub Packages に公開していて、散策ガイドと CycleGuide が同じキットを使います。
+Android の部品（見た目・音声・地図・AI の呼び出し・アプリ内の購入・その場の素材・季節の歌など）は、同じく yorisoi-platform の **キット**（`kit-ui`・`kit-voice`・`kit-llm`・`kit-billing`・`kit-geo`・`kit-mood`・`kit-local-materials`・`kit-songs`）にあります。3 つのアプリに共通の土台（`kit-app`）と、歩くアプリの散歩そのもの（サービス・画面・判断、`kit-walk`）も Android のキットです（[5-5](05-second-app.md)）。話す判断のルールとゲート・散歩の記録（`kit-companion`）、アプリの中のチャンネル（取り込み・素材・きっかけ、`kit-channel`）、暦（`kit-calendar`）、準備役を動かす部品（`kit-web`・`kit-agent`・`kit-agent-tools`、[4-6](../04-outside/06-agent.md)）もキットで、こちらは素の JVM です。準備役の部品が素の JVM なのは、管理システムの機械審査が、アプリと同じコードで準備役を動かすためです。キットもコアと一緒に GitHub Packages に公開していて、3 つのアプリが同じキットを使います。
 
 ## Android に依存しないための 3 つの工夫
 
@@ -103,9 +110,11 @@ dependencies {
 管理システムの [validator/build.gradle.kts](https://github.com/duwenji/yorisoi-console/blob/main/validator/build.gradle.kts) には、そのとおりのコメントがあります。
 
 ```kotlin
-implementation("io.github.duwenji.yorisoi:core-format:2.15.0")
-implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:4.2.0")
-implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.1.0")
+implementation("io.github.duwenji.yorisoi:core-format:2.105.1")
+implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:6.0.1")
+implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.23.0")
+implementation("io.github.duwenji.yorisoi.tabiguide:prompts:0.1.2")
+// …
 // core-format leaves org.json to its users (Android ships one).
 implementation("org.json:json:20240303")
 ```
@@ -116,20 +125,38 @@ implementation("org.json:json:20240303")
 
 Android のアプリでは、ファイルを `assets/` に置き、`AssetManager` で読むのがふつうです。でも `AssetManager` は Android にしかないので、管理システムでは使えません。
 
-そこで、プロンプトの文面や組み込みのチャンネルは、JVM のモジュール（プロンプト・パック）の **リソース**（`src/main/resources/`）に置き、Java の標準の仕組み（クラスパス）で読みます。
+そこで、プロンプトの文面や組み込みのチャンネルは、JVM のモジュール（プロンプト・パック）の **リソース**（`src/main/resources/`）に置き、Java の標準の仕組み（クラスパス）で読みます。読み方は core-walk-prompts の [WalkPromptPack.kt](https://github.com/duwenji/yorisoi-platform/blob/main/core-walk-prompts/src/main/kotlin/io/github/duwenji/yorisoi/core/walk/prompts/WalkPromptPack.kt) にあります。
 
 ```kotlin
-// prompts/…/Prompts.kt
-/** The prompt files bundled with this library (in the app, inside the APK). */
-fun fromResources() = PromptTemplates { name ->
-    val path = "$RESOURCE_DIR/$name.md"
-    val stream = Prompts::class.java.classLoader.getResourceAsStream(path)
-        ?: throw IllegalArgumentException("No prompt file $path")
-    stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+abstract class WalkPromptPack(val resourceDir: String, val frame: CommonPrompts.Frame) {
+    /** The prompt files bundled with the pack, with the shared frame's (`common/`). */
+    fun fromResources(): PromptTemplates = CommonPrompts.templates { name ->
+        val path = "$resourceDir/$name.md"
+        val stream = javaClass.classLoader.getResourceAsStream(path)
+            ?: throw IllegalArgumentException("No prompt file $path")
+        stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
+    // …
 }
 ```
 
-`classLoader.getResourceAsStream(パス)` は、jar（アプリなら APK）の中に同梱されたファイルを読む、Java の標準の書き方です。Android でも普通の JVM でも同じように動きます。`PromptTemplates`（テンプレートの仕組み）は `core-prompt` にあり、どこからファイルを読むかは使う側（ここではプロンプト・パック）が渡します。工夫 1 と同じ形です。
+SanpoGuide のプロンプト・パックの [Prompts.kt](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/prompts/src/main/kotlin/io/github/duwenji/yorisoi/sanpoguide/prompt/Prompts.kt) は、これを受け継いだ `object` です。
+
+```kotlin
+object Prompts : WalkPromptPack(
+    "sanpoguide/prompts",
+    CommonPrompts.Frame(
+        mode = CommonPrompts.Mode.WALK,
+        listening = "イヤホンで音声として聞きながら歩いている",
+        companionRole = "散歩の連れ",
+        placeWord = "スポット",
+        maxChars = 80,
+        guideLength = "",
+    ),
+)
+```
+
+`classLoader.getResourceAsStream(パス)` は、jar（アプリなら APK）の中に同梱されたファイルを読む、Java の標準の書き方です。Android でも普通の JVM でも同じように動きます。`PromptTemplates`（テンプレートの仕組み）は `core-prompt` にあり、どこからファイルを読むかは使う側が渡します。工夫 1 と同じ形です。`javaClass` は受け継いだ側（`Prompts`）のクラスになるので、SanpoGuide のプロンプト・パックの jar の中のファイルが見つかります。共通の枠（`common/`）は `CommonPrompts.templates` が core-prompt の jar から足します。
 
 [1-4](../01-kotlin-android/04-signing-apk.md) で APK の中を見たとき、`sanpoguide/` というフォルダがありました。これがプロンプト・パックのリソースです。
 
@@ -179,7 +206,7 @@ interface StationFiles {
 | `Resources`（外からは見えない） | kit-channel の `ResourceChannels.kt` | クラスパスのリソースを、`index.txt` の一覧で読む |
 | `MemoryStationFiles` | `core-format` の `PackageArchive.kt` | ZIP を展開した中身（`Map<String, ByteArray>`）を返す |
 
-`StationValidator.check(files, …)` は、`StationFiles` さえ受け取れば、どこから来たファイルでも同じように確かめられます。リソースを読む仕組みは kit-channel にあり、どのフォルダのどのチャンネルを読むかは、アプリのプロンプト・パックが決めます（下で見ます）。散策ガイドと CycleGuide は、同じ仕組みで、それぞれ自分の組み込みのチャンネルを読みます。
+`StationValidator.check(files, …)` は、`StationFiles` さえ受け取れば、どこから来たファイルでも同じように確かめられます。リソースを読む仕組みは kit-channel にあり、どのフォルダのどのチャンネルを読むかは、アプリのプロンプト・パックが決めます（下で見ます）。3 つのアプリは、同じ仕組みで、それぞれ自分の組み込みのチャンネルを読みます。
 
 ### 組み込みのチャンネルも同じ確認を通す
 
@@ -218,7 +245,7 @@ fun read(id: String, files: StationFiles): StationPackage =
 | 0 | 改行を LF に固定する | テストが通る |
 | 1 | `PromptTemplates`・`Prompts` を移す | テストを移して通す |
 | 2 | プロンプトのファイルと組み込みのチャンネルを移す | 全チャンネルのプロンプトと見本が、移す前と **1 文字も変わらない** |
-| 3 | スロットの差し込み方を `StationPrompts` に移す | 同じ比較 |
+| 3 | スロットの差し込み方を移す（いまは core-walk-prompts の `WalkPrompts`） | 同じ比較 |
 | 4 | 公開する | ローカルに公開して、jar と `org.json` だけで見本を作れるか確かめる |
 
 手順 2 の「1 文字も変わらない」が要です。移す前に、全部のプロンプトを描き出して保存しておき、移したあとに描き出した結果と比べます。1 文字でも違えば、動きが変わったということです。[4-3](../04-outside/03-ai.md) で見た `PromptFilesTest` の見本の書き出し（`build/prompt-samples/`）や、プロンプト・パックの `PromptGoldenTest` は、こうした比較のためのものです。
@@ -257,24 +284,24 @@ ls core-format/build/libs/
 ```sh
 PV=$(grep '^sanpoguidePromptsVersion=' ../yorisoi-sanpoguide/gradle.properties | cut -d= -f2)
 P=../yorisoi-sanpoguide/prompts/build/libs/prompts-$PV.jar
-unzip -l "$P" | awk '{print $4}' | sed 's#^\([^/]*/[^/]*/[^/]*\)/.*#\1/…#' | sort | uniq -c | sort -rn | head -11
+unzip -l "$P" | awk '{print $4}' | sed 's#^\([^/]*/[^/]*/[^/]*\)/.*#\1/…#' | sort | uniq -c | sort -rn | head -10
 ```
 
 ```
-     15 io/github/duwenji/…
-     13 sanpoguide/prompts/companion/…
-     12 sanpoguide/prompts/fallback/…
+     60 sanpoguide/prompts/fallback/…
+     15 sanpoguide/prompts/companion/…
+     10 io/github/duwenji/…
       9 sanpoguide/channels/standard/…
       9 sanpoguide/channels/shopping/…
       9 sanpoguide/channels/nature/…
       9 sanpoguide/channels/history/…
       9 sanpoguide/channels/gourmet/…
-      4 sanpoguide/prompts/shared/…
       3 sanpoguide/prompts/guide/…
       3 sanpoguide/prompts/connection_test/…
 ```
 
-- `io/github/duwenji/…`: コンパイルした Kotlin のクラス。プロンプトの組み立て方だけなので、少ない
+- `io/github/duwenji/…`: コンパイルした Kotlin のクラス。読み方と組み立て方は core-walk-prompts にあるので、少ない
+- `sanpoguide/prompts/fallback/…`: AI が使えないときの文面。日本語のほかに `en/`・`ko/`・`zh-Hans/` があるので多い
 - `sanpoguide/prompts/…`・`sanpoguide/channels/…`: リソース。プロンプトの文面と、組み込みのチャンネル
 
 `index.txt` も入っていることを確かめましょう。
@@ -301,7 +328,7 @@ unzip -l "$J" | grep -c "org/json"
 ```
 
 ```
-128
+147
 0
 ```
 
@@ -334,7 +361,7 @@ unzip -l "$J" | grep -c "org/json"
 <details>
 <summary>問 3. コア（<code>core-format</code>・<code>core-prompt</code>）とプロンプト・パックを分けているのはなぜですか。</summary>
 
-チャンネルの形式は、SanpoGuide のほかの付き添いアプリ（自転車の CycleGuide）でも同じものを使うので、アプリをまたぐコアに置きます。一方、散歩のプロンプトの文面や場面の見本は SanpoGuide だけのものなので、プロンプト・パックに置きます。こうすると、2 本目のアプリは自分のプロンプト・パックを作るだけで、同じコアとチャンネルを使えます（ECOSYSTEM）。実際に CycleGuide は、yorisoi-cycleguide に自分のプロンプト・パックを持っています。
+チャンネルの形式は、SanpoGuide のほかの付き添いアプリ（自転車の CycleGuide・旅行者の TabiGuide）でも同じものを使うので、アプリをまたぐコアに置きます。一方、散歩のプロンプトの文面や場面の見本は SanpoGuide だけのものなので、プロンプト・パックに置きます。こうすると、ほかのアプリは自分のプロンプト・パックを作るだけで、同じコアとチャンネルを使えます（ECOSYSTEM）。実際に CycleGuide と TabiGuide は、それぞれのリポジトリに自分のプロンプト・パックを持っています。
 
 </details>
 

@@ -1,8 +1,8 @@
 # 散策ガイドで学ぶ Kotlin・Android・TypeScript・AWS
 
-SanpoGuide（Android アプリ）と yorisoi-console（チャンネル管理システム）の 2 つのシステムを、そこで使われている技術を題材に学ぶチュートリアルです。SanpoGuide のアプリ側は yorisoi-platform と yorisoi-sanpoguide の 2 つのリポジトリに分かれます。同じ部品を使う 2 本目のアプリ CycleGuide（yorisoi-cycleguide）も、部品の使い回しの例として 5-5 で読みます。旅行で来た人向けの 3 本目のアプリ TabiGuide（旅行ガイド、yorisoi-tabiguide）も同じ部品で作られていますが、このチュートリアルで出てくるのは 10-6（クローズドテストへの参加）だけです。
+SanpoGuide（Android アプリ）と yorisoi-console（チャンネル管理システム）の 2 つのシステムを、そこで使われている技術を題材に学ぶチュートリアルです。SanpoGuide のアプリ側は yorisoi-platform と yorisoi-sanpoguide の 2 つのリポジトリに分かれます。コードのほとんどは yorisoi-platform の共有の部品（とくに歩くアプリの部品 kit-walk）にあり、yorisoi-sanpoguide に残るのはアプリの入口・アプリごとの値・プロンプト・パックです。同じ部品を使う 2 本目のアプリ CycleGuide（yorisoi-cycleguide）も、部品の使い回しの例として 5-5 で読みます。旅行で来た人向けの 3 本目のアプリ TabiGuide（旅行ガイド、yorisoi-tabiguide）は、散策ガイドと同じ歩くアプリの部品（kit-walk）で作られています。このチュートリアルでは、部品の分け方として 5-5 で、クローズドテストへの参加として 10-6 で出てきます。
 
-> SanpoGuide のアプリ側は、**yorisoi-platform**（エコシステム共通の方針・契約・共有部品）と **yorisoi-sanpoguide**（Android アプリとアプリ固有の文書）の 2 つのリポジトリに分かれています。第三のリポジトリ **yorisoi-console** は、チャンネル管理システムを実装します。このチュートリアルは学習用の説明であり正本ではありません。共通ルールは platform の方針・契約、console の実装判断は console の文書、アプリ固有の動作は SanpoGuide のコードと文書を参照してください。
+> SanpoGuide のアプリ側は、**yorisoi-platform**（エコシステム共通の方針・契約と、散歩の動きまで含む共有部品）と **yorisoi-sanpoguide**（Android アプリの入口・アプリごとの値・プロンプト・パックと、アプリ固有の文書）の 2 つのリポジトリに分かれています。第三のリポジトリ **yorisoi-console** は、チャンネル管理システムを実装します。このチュートリアルは学習用の説明であり正本ではありません。共通ルールは platform の方針・契約、console の実装判断は console の文書、アプリ固有の動作は SanpoGuide の文書と、kit-walk を含む共有部品のコードを参照してください。
 
 ## このチュートリアルの考え方
 
@@ -62,7 +62,7 @@ flowchart LR
 | [3-1 Coroutines と Flow](03-walk/01-coroutines.md) | `suspend`、`launch`・`async`、スコープの選び方、`withContext(Dispatchers.IO)`、`Mutex`、Flow。練習用のテストで確かめる |
 | [3-2 常駐サービス](03-walk/02-service.md) | `WalkService` の一生、4 つの通知のチャンネル、PendingIntent、Service と画面の状態の共有。エミュレータでのぞく |
 | [3-3 位置情報とセンサー](03-walk/03-location-sensors.md) | Fused Location の 2 つの受け取り方、GPS の揺れを除く工夫、方位センサーと偏角、角度の計算の落とし穴 |
-| [3-4 「いま何を話すか」の判定](03-walk/04-maybe-talk.md) | `maybeTalk()` の 7 つの判断（＋チャンネルのきっかけ）と優先順位、話しすぎを防ぐしくみ、判断を小さな部品に分ける、enum の並び順の危うさ |
+| [3-4 「いま何を話すか」の判定](03-walk/04-maybe-talk.md) | `maybeTalk()` の 12 のルールと優先順位、話しすぎを防ぐしくみ、判断を小さな部品に分ける、enum の並び順の危うさ |
 
 ### 第 4 部 外の世界とつながる ✅
 
@@ -83,7 +83,7 @@ flowchart LR
 | [5-2 チャンネル・パッケージの形式](05-station-format/02-package-format.md) | `channel.json` は選択肢だけ、スロットの決まり、`signature.json`、確かめる順番、ZIP を安全に開く。自分のチャンネルを作って確かめる |
 | [5-3 ライブラリを公開する](05-station-format/03-publish.md) | Maven の座標と版、`maven-publish`、タグで公開する GitHub Actions、使う側の設定、`Permission denied` の実話 |
 | [5-4 素材ときっかけ](05-station-format/04-materials-cues.md) | 素材を切り出した理由、すべての出どころを同じ形（`Producer`）で扱い属性で許可を決める、候補を順に試す、きっかけと見せ方の安全、素材集を名前で借りる、ジオハッシュの地域、アプリの段階。自分のチャンネルにきっかけを足す |
-| [5-5 2 本目のアプリで部品を使い回す](05-station-format/05-second-app.md) | CycleGuide と散策ガイドが共有するもの・アプリが持つもの、2 本目が使う直前に移す、前提を引数にする（`AppProfile`・ルールの並び・検索の中心）、共有の部品を直したら両方で確かめる |
+| [5-5 2 本目のアプリで部品を使い回す](05-station-format/05-second-app.md) | CycleGuide と散策ガイドが共有するもの・アプリが持つもの、2 本目が使う直前に移す、前提を引数にする（`AppProfile`・ルールの並び・検索の中心）、3 本目の TabiGuide と歩くアプリの部品（kit-walk）、共有の部品を直したら使っているアプリで確かめる |
 
 ### 第 6 部 信頼の仕組み（2 つのリポジトリをつなぐ） ✅
 

@@ -35,23 +35,31 @@ flowchart TB
     W -->|当たり| TW["警告（雷なら音つき通知も）"]
     W --> P{"② チャンネルを変えた直後のあいさつ"}
     P -->|当たり| TP["あいさつ（AI なし）"]
-    P --> S{"③ 60m 以内の未案内のスポット<br/>（止まっていない・切り替え直後でない・スポットの間隔）"}
-    S -->|当たり| TS["チャンネルのきっかけの素材<br/>または 解説・再訪の一言"]
-    S --> CP{"③b チャンネルが<br/>きっかけを置いた地点"}
+    P --> RG{"③ 地域のチャンネルの知らせ"}
+    RG -->|当たり| TRG["知らせ（AI なし）"]
+    RG --> S{"④ 60m 以内の未案内のスポット<br/>（止まっていない・切り替え直後でない・スポットの間隔）"}
+    S -->|当たり| TS["解説・再訪の一言"]
+    S --> CP{"⑤ チャンネルが<br/>きっかけを置いた地点"}
     CP -->|当たり| TCP["きっかけの素材"]
-    CP --> SU{"④ 日の入りの 30〜5 分前"}
+    CP --> PV{"⑥ 少し先の見どころ・今日の催し"}
+    PV -->|当たり| TPV["予告"]
+    PV --> SU{"⑦ 日の入りの 30〜5 分前"}
     SU -->|当たり| TSU["日の入りの一言"]
     SU --> GAP{"話し終わってから<br/>黙る時間がたったか"}
     GAP -->|いいえ| X
-    GAP --> F{"⑤ 状況に合った施設"}
+    GAP --> F{"⑧ 状況に合った施設<br/>（乗り物の中では出さない）"}
     F -->|当たり| TF["施設の案内"]
-    F --> JS{"切り替えの直後 1 分？"}
+    F --> CS{"⑨ きっかけを置いたスポット"}
+    CS -->|当たり| TCS["きっかけの素材"]
+    CS --> JS{"切り替えの直後 1 分？"}
     JS -->|はい| X
-    JS --> R{"⑥ 4 分とどまった"}
+    JS --> R{"⑩ 4 分とどまった"}
     R -->|当たり| TR["休憩の一言"]
-    R --> M{"⑦ 距離・時間の区切り"}
+    R --> M{"⑪ 距離・時間の区切り"}
     M -->|当たり| TM["区切りの一言 ＋ 途中の保存"]
-    M --> X
+    M --> C{"⑫ 雑談"}
+    C -->|当たり| TC["チャンネルの合間の素材<br/>または 雑談・季節の歌"]
+    C --> X
 ```
 
 ## 上から順に、最初の 1 つだけ
@@ -61,20 +69,26 @@ flowchart TB
 ```kotlin
 private suspend fun maybeTalk() {
     val s = session ?: return
+    // The silence counts from when the air went free (platform REQ-NEARBY-TALK D-7・F-41).
+    val now = System.currentTimeMillis()
+    // … オンエアが空いた時刻を記録する（noteAir）…
     val location = lastLocation ?: return
     // Let the current line finish before starting another.
     if (app.speaker.isSpeaking) return
     val station = app.stations.current.value
-    val now = System.currentTimeMillis()
 
-    when (val decision = TalkDecider.decide(situation(s, location, station, now))) {
+    val situation = situation(s, location, station, now)
+    // … 少し先のスポットの解説を、着く前に作って確かめておく（4-3）…
+    val decision = TalkDecider.decide(situation)
+    // … スポットや天気の話になったら、取り置いた雑談を捨てる。話の続きがあれば先に話す …
+    when (decision) {
         is TalkDecision.WeatherTurn -> talk { /* … 警告を話す … */ }
         is TalkDecision.Greeting -> talk { /* … あいさつ … */ }
         is TalkDecision.Spot -> talk {
             s.lastSpotTalkAt = now
             talkAboutSpot(s, decision.poi, decision.distanceM)
         }
-        // … SpotCue・PointCue・Sunset・NearFacility・Rest・Milestone・Checkpoint …
+        // … Regional・SpotCue・PointCue・Preview・EventPreview・Sunset・NearFacility・Rest・Milestone・Checkpoint・Chat …
         TalkDecision.Nothing -> Unit
     }
 }
@@ -90,13 +104,17 @@ object TalkDecider {
         Rule("weather", safety = true) { s -> /* … */ },
         // The user just switched channels: the new one says hello before anything else. No AI, so it's instant.
         Rule("greeting") { s -> s.pendingGreeting?.let { TalkDecision.Greeting(it, s.pendingSelect) } },
+        Rule("regional") { s -> s.regionalNotice?.let(TalkDecision::Regional) },
         Rule("spot", setOf(WalkGate.SPOT_GAP, WalkGate.MOVING, WalkGate.SETTLED)) { s -> /* … */ },
-        Rule("point", setOf(WalkGate.MOVING, WalkGate.SETTLED)) { s -> s.pointCue?.let(TalkDecision::PointCue) },
+        Rule("point", setOf(WalkGate.MOVING, WalkGate.SETTLED)) { s -> /* … */ },
+        Rule("preview", setOf(WalkGate.SPOT_GAP, WalkGate.MOVING, WalkGate.SETTLED)) { s -> /* … */ },
         Rule("sunset", safety = true) { s -> /* … */ },
         // From here on the small-talk gap holds. Facilities still come up right after a switch.
-        Rule("facility", setOf(WalkGate.CHAT_GAP), safety = true) { s -> /* … */ },
-        Rule("rest", setOf(WalkGate.CHAT_GAP, WalkGate.SETTLED)) { s -> /* … */ },
+        Rule("facility", setOf(WalkGate.CHAT_GAP, WalkGate.ON_FOOT), safety = true) { s -> /* … */ },
+        Rule("cued spot", setOf(WalkGate.CHAT_GAP, WalkGate.MOVING, WalkGate.SETTLED)) { s -> /* … */ },
+        Rule("rest", setOf(WalkGate.CHAT_GAP, WalkGate.SETTLED, WalkGate.ON_FOOT)) { s -> /* … */ },
         Rule("milestone", setOf(WalkGate.CHAT_GAP, WalkGate.SETTLED)) { s -> /* … */ },
+        Rule("chat", setOf(WalkGate.CHAT_GAP, WalkGate.SETTLED)) { s -> /* … */ },
     )
 
     private val engine = TalkEngine(rules, TalkDecision.Nothing)
@@ -124,14 +142,15 @@ class TalkEngine<S : TalkGates<G>, D : Any, G>(val rules: List<TalkRule<S, D, G>
 }
 ```
 
-**ゲート**（`gates`）は、「このルールを聞いてよいか」の条件です。散歩のゲートは 4 つです（`WalkGate`）。
+**ゲート**（`gates`）は、「このルールを聞いてよいか」の条件です。散歩のゲートは 5 つです（`WalkGate`）。
 
 | ゲート | 開いている条件 | 使うルール |
 |---|---|---|
-| `SPOT_GAP` | 前のスポットの案内から、頻度の設定の間隔がたった | スポット |
-| `CHAT_GAP` | オンエアでなく、話し終わって（オンエアが空いて）から黙る時間がたった | 施設・休憩・区切り |
-| `MOVING` | 2 分以上とどまっていない | スポット・地点 |
-| `SETTLED` | チャンネルを変えた直後（1 分）でない | スポット・地点・休憩・区切り |
+| `SPOT_GAP` | 前のスポットの案内から、頻度の設定の間隔がたった | スポット・予告 |
+| `CHAT_GAP` | オンエアでなく、話し終わって（オンエアが空いて）から黙る時間がたった | 施設・きっかけのスポット・休憩・区切り・雑談 |
+| `MOVING` | 2 分以上とどまっていない | スポット・地点・予告・きっかけのスポット |
+| `SETTLED` | チャンネルを変えた直後（1 分）でない | スポット・地点・予告・きっかけのスポット・休憩・区切り・雑談 |
+| `ON_FOOT` | 乗り物に乗っていない（[3-3](03-location-sensors.md) の `RidingDetector`） | 施設・休憩 |
 
 ゲートの意味（何分を「間隔」とするか）はアプリが決め、`TalkSituation.isOpen` に書きます。エンジンは「全部のゲートが開いているルールだけ聞く」ことしか知りません。
 
@@ -158,9 +177,9 @@ data class TalkSituation(
 ) : TalkGates<WalkGate> { /* … isOpen … */ }
 ```
 
-コメントのとおり、Android の型を 1 つも含みません。だから単体テストで「雷雨が 20 分後に来て、近くにスポットもあり、前の発言から 1 分」という **場面を値で書いて**、`TalkDecider.decide` が何を返すかを確かめられます（`TalkDeciderTest`、21 件）。
+コメントのとおり、Android の型を 1 つも含みません。だから単体テストで「雷雨が 20 分後に来て、近くにスポットもあり、前の発言から 1 分」という **場面を値で書いて**、`TalkDecider.decide` が何を返すかを確かめられます（`TalkDeciderTest`、52 件）。
 
-## 7 つの判断
+## ルールを上から見る
 
 ### ① 天気の急変（いつでも最優先）
 
@@ -204,21 +223,34 @@ Rule("greeting") { s -> s.pendingGreeting?.let { TalkDecision.Greeting(it, s.pen
 
 チャンネルのあいさつは、チャンネルのパッケージに書かれた決まった文（AI を使わない）なので、すぐに話せます。`maybeTalk` は、あいさつのあとに、そのチャンネルが「選ばれたとき」のきっかけ（`event: select`）に決めた素材があれば、続けて出します（`decision.select`）。
 
-### ③ 近くのスポット
+### ③ 地域のチャンネルの知らせ
+
+```kotlin
+// A regional channel here: told once, before the spots, as it's about how to be guided here. No AI, so it's
+// instant and the sunset and facilities follow straight after (platform REQ-REGIONAL-CHANNELS D-10).
+Rule("regional") { s -> s.regionalNotice?.let(TalkDecision::Regional) },
+```
+
+今いる場所に、その地域のためのチャンネル（浅草界隈ガイドなど）があれば、「このあたりには、こんなチャンネルがあります」と 1 回だけ知らせます。決まった文なので、すぐに話せます。
+
+### ④ 近くのスポット
 
 ```kotlin
 Rule("spot", setOf(WalkGate.SPOT_GAP, WalkGate.MOVING, WalkGate.SETTLED)) { s ->
+    // A spot a cue names is waited for, near or a little ahead: another's talk now would take its time (the
+    // "cued spot" rule below; REQ-CHANNEL-CONTROLS F-7・F-8).
+    if (s.cuedAhead || cuedNear(s) != null) return@Rule null
     val nearby = s.spots
         .filter { !it.alreadyThisWalk && it.distanceM <= ANNOUNCE_RADIUS_M }
+        // Not again the day after, unless the plan points at it.
+        .filter { !it.visitedRecently || it.planned }
         .sortedBy { it.distanceM }
-    // A spot the channel put a cue on comes first, even of a kind it skips or with spot talk
-    // off: the channel placed it on purpose (API-CHANNEL-PACKAGE「きっかけ」). The spacing still holds.
-    nearby.firstOrNull { it.cue != null }?.let { TalkDecision.SpotCue(it.poi, it.distanceM.toInt(), it.cue!!) }
-        // One spot per tick, by distance from the user (spots' distances to each other don't matter).
-        ?: SpotChooser.pick(
+    // One spot per tick, by distance from the user (spots' distances to each other don't matter).
+    SpotChooser.pick(
             nearby.map { SpotCandidate(it.poi, it.distanceM, it.visitedBefore, planned = it.planned) },
             s.preferredCategories, s.skippedCategories,
             newSpots = TalkEventKind.SPOT in s.events, revisits = TalkEventKind.REVISIT in s.events,
+            landmarks = s.landmarksFirst, onlyLandmarks = s.landmarksFirst && s.landmarkNear,
         )?.let { chosen ->
             // A plan can't jump ahead of an active point cue; ordinary spot ordering stays unchanged.
             s.pointCue?.takeIf { chosen.planned }?.let(TalkDecision::PointCue)
@@ -229,11 +261,11 @@ Rule("spot", setOf(WalkGate.SPOT_GAP, WalkGate.MOVING, WalkGate.SETTLED)) { s ->
 
 コレクションの操作（[1-1](../01-kotlin-android/01-kotlin-syntax.md)）で、候補を絞り込んでいます。
 
-1. この散歩でまだ話していないスポット（`alreadyThisWalk`）
-2. 60m 以内のもの。近い順に並べる
-3. **チャンネルがきっかけを置いたスポットがあれば、それを先に**（`cue`）。第三者のチャンネルは「このスポットに来たら、この素材を出す」と決められます（[0-1](../00-overview/01-what-we-build.md)）。チャンネルがわざわざ置いたものなので、ふだんは飛ばす種類のスポットでも出します。ただし、スポットの案内どうしの間隔は守ります
-4. きっかけがなければ、どれを話すかは `SpotChooser` に任せる。過去の散歩で訪れたか（再訪か、`visitedBefore`）と、散歩の前に散策者が「寄りたい」と計画に入れたか（`planned`）も渡す
-5. 計画に入れたスポットは `SpotChooser` で先に選ばれる。ただし、チャンネルがきっかけを置いた地点（③b）に来ているときは、そちらを先に話す
+1. **チャンネルがきっかけを置いたスポットが、近くか少し先にあれば、ここでは話さない**（`cuedAhead`・`cuedNear`）。第三者のチャンネルは「このスポットに来たら、この素材を出す」と決められます（[0-1](../00-overview/01-what-we-build.md)）。ほかのスポットの話を始めると、その時間を取ってしまうので、⑨ のルールに任せます
+2. この散歩でまだ話していないスポット（`alreadyThisWalk`）。前日などに訪れたばかりのものは、計画に入れていなければ外す（`visitedRecently`）
+3. 60m 以内のもの。近い順に並べる
+4. どれを話すかは `SpotChooser` に任せる。過去の散歩で訪れたか（再訪か、`visitedBefore`）と、散歩の前に散策者が「寄りたい」と計画に入れたか（`planned`）も渡す。チャンネルが名所を先にする設定（`landmarksFirst`）なら、それも渡す
+5. 計画に入れたスポットは `SpotChooser` で先に選ばれる。ただし、チャンネルがきっかけを置いた地点（⑤）に来ているときは、そちらを先に話す
 
 ゲートの意味も大事です。
 
@@ -242,24 +274,28 @@ Rule("spot", setOf(WalkGate.SPOT_GAP, WalkGate.MOVING, WalkGate.SETTLED)) { s ->
 
 `SpotChooser.pick` は、計画に入れたスポットを先にし、そのうえでチャンネルの好み（歴史探訪なら寺社を先に、など）と、そのスポットの「話題になりそうか」（日本語版 Wikipedia の記事があるか、国の文化財に指定されているか、など。kit-geo の `Poi.notability`）で点数をつけ、点数が同じなら近い順に 1 つ選びます。選ばれなかった候補は、間隔がたったあとの判断で、まだ近くにいれば選ばれます。
 
-きっかけを探すのは `CueFinder`（`situation` を集めるときに呼ぶ）、見つかったきっかけの素材を用意するのは `CuePresenter`、通知やカードで見せるのは `CueShow` です（どれも `SanpoApp` が作ります。[2-3](../02-compose/03-manual-di.md)）。「同じきっかけを 1 回の散歩で何度も出さない」などの記録（`s.shownCues`）も、ここで使います。
+きっかけを探すのは `CueFinder`（`situation` を集めるときに呼ぶ）、見つかったきっかけの素材を用意するのは `CuePresenter`、通知やカードで見せるのは `CueShow` です（どれも `WalkApplication` が作ります。[2-3](../02-compose/03-manual-di.md)）。「同じきっかけを 1 回の散歩で何度も出さない」などの記録（`s.shownCues`）も、ここで使います。
 
-### ③b チャンネルがきっかけを置いた地点
+### ⑤ チャンネルがきっかけを置いた地点
 
 ```kotlin
 // A point the channel put a cue on, as for spots: not while standing still (API-CHANNEL-PACKAGE「きっかけ」).
-Rule("point", setOf(WalkGate.MOVING, WalkGate.SETTLED)) { s -> s.pointCue?.let(TalkDecision::PointCue) },
+// A spot a cue names within reach comes first (the "cued spot" rule below).
+Rule("point", setOf(WalkGate.MOVING, WalkGate.SETTLED)) { s -> s.pointCue?.takeIf { cuedNear(s) == null }?.let(TalkDecision::PointCue) },
 ```
 
-スポット（地図のデータにある場所）だけでなく、チャンネルは緯度・経度と半径で「この地点に来たら」というきっかけも置けます。ゲートは ③ と同じく、立ち止まっていないこと・切り替えの直後でないことです。素材を持てるのは第三者のチャンネルだけなので、組み込みのチャンネルでは `pointCue` がいつも null で、ここは素通りします。
+スポット（地図のデータにある場所）だけでなく、チャンネルは緯度・経度と半径で「この地点に来たら」というきっかけも置けます。ゲートは ④ と同じく、立ち止まっていないこと・切り替えの直後でないことです。素材を持てるのは第三者のチャンネルだけなので、組み込みのチャンネルでは `pointCue` がいつも null で、ここは素通りします。
 
-### ④ 日の入り（頻度に関係なく）
+### ⑥ 少し先の予告
+
+近くに話すことがなければ、少し先（60m より先、300m まで）にある話題になりそうなスポットを、着く前に予告します（`TalkDecision.Preview`、platform REQ-NEARBY-TALK F-10〜F-13）。今日近くで開かれる催しがあれば、そちらを先にします（`EventPreview`。催しは明日にはないが、スポットは明日もある）。スポットの案内と同じ間隔（`SPOT_GAP`）を守り、頻度が「控えめ」なら予告しません。
+
+### ⑦ 日の入り（頻度に関係なく）
 
 ```kotlin
 // Heads-up before dark, regardless of the talk level: it's about getting home, not chat.
 Rule("sunset", safety = true) { s ->
-    val sunsetAt = s.weather?.sunsetAt
-    val minutesLeft = sunsetAt?.let { ((it - s.now) / 60_000).toInt() }
+    val minutesLeft = (s.sunsetAt ?: s.weather?.sunsetAt)?.let { ((it - s.now) / 60_000).toInt() }
     // Too close to be useful below the latest minute; an empty range if the settings cross.
     minutesLeft?.takeIf { !s.sunsetWarned && it in s.limits[Threshold.SUNSET_LATEST_MIN]..s.limits[Threshold.SUNSET_NOTICE_MIN] }
         ?.let(TalkDecision::Sunset)
@@ -270,14 +306,16 @@ Rule("sunset", safety = true) { s ->
 
 ### ここから黙る時間を守る
 
-①〜④（③b を含む）は「伝えるべきこと」でした。ここから下は「言ってもいいこと」なので、ルールに `CHAT_GAP` のゲートが付いています。前に何か話してから一定の時間（ふつうなら 3 分）がたつまでは、どれも聞かれません。
+①〜⑦ は「伝えるべきこと」と、その場所でしか話せないことでした。ここから下は「言ってもいいこと」なので、ルールに `CHAT_GAP` のゲートが付いています。話し終わってから一定の時間（ふつうなら 30 秒）がたつまでは、どれも聞かれません。
 
-### ⑤ 施設、⑥ 休憩、⑦ 区切り
+### ⑧ 施設、⑨ きっかけのスポット、⑩ 休憩、⑪ 区切り、⑫ 雑談
 
-- **⑤ 施設**: `FacilityAdvisor.pick` に任せる（[1-1](../01-kotlin-android/01-kotlin-syntax.md) のハンズオンで読んだ部品）。ゲートは `CHAT_GAP` だけで、切り替えの直後でも案内します（安全に関わるため、`safety = true`）。方向は `maybeTalk` が [3-3](03-location-sensors.md) の `relativeDirection` で付けます
-- **切り替えの直後 1 分は、⑥⑦ を聞かない**（`SETTLED`）: 新しいチャンネルのあいさつの直後に雑談が続くと、あいさつがかすむため
-- **⑥ 休憩**: 4 分とどまったら（[3-3](03-location-sensors.md) の錨の仕組み）、1 回だけ
-- **⑦ 区切り**: 前の区切りから一定の距離を歩いたか、一定の時間がたったら。区切りでは、記録も途中まで保存します（`saveProgress`）。区切りで話さないチャンネルでも、`TalkDecision.Checkpoint` を返して保存だけはします。コメント: "Still a checkpoint for the history on a quiet channel, so the walk isn't lost if the service dies"（Service が止められても、静かな散歩の記録が失われないように）
+- **⑧ 施設**: `FacilityAdvisor.pick` に任せる（[1-1](../01-kotlin-android/01-kotlin-syntax.md) のハンズオンで読んだ部品）。切り替えの直後でも案内します（安全に関わるため、`safety = true`）。乗り物の中では出しません（`ON_FOOT`）。方向は `maybeTalk` が [3-3](03-location-sensors.md) の `relativeDirection` で付けます
+- **⑨ きっかけのスポット**: チャンネルがきっかけを置いたスポットに来たら、その素材を出す（`TalkDecision.SpotCue`）。チャンネルがわざわざ置いたものなので、ふだんは飛ばす種類のスポットでも、スポットの話をしないチャンネルでも出します。スポットの案内どうしの間隔（`SPOT_GAP`）には縛られず、話し終わってからの黙る時間だけを守ります。黙る時間のうちに少し通り過ぎても、5 分・200m のうちなら出します（`CUE_KEEP_MS`・`CUE_KEEP_RADIUS_M`）
+- **切り替えの直後 1 分は、⑨〜⑫ を聞かない**（`SETTLED`）: 新しいチャンネルのあいさつの直後に雑談が続くと、あいさつがかすむため
+- **⑩ 休憩**: 4 分とどまったら（[3-3](03-location-sensors.md) の錨の仕組み）、1 回だけ。乗り物の中では出しません（`ON_FOOT`）
+- **⑪ 区切り**: 前の区切りから一定の距離を歩いたか、一定の時間がたったら。区切りでは、記録も途中まで保存します（`saveProgress`）。区切りで話さないチャンネルや乗り物の中でも、`TalkDecision.Checkpoint` を返して保存だけはします。コメント: "Still a checkpoint for the history on a quiet channel or on a ride, so the walk isn't lost if the service dies"（Service が止められても、静かな散歩の記録が失われないように）
+- **⑫ 雑談**: ほかに話すことがなければ、雑談か季節の歌（下の「語りの合間」）。頻度が「控えめ」なら話しません
 
 ## 話しすぎを防ぐしくみ
 
@@ -349,7 +387,7 @@ val facts = koyomi.on(LocalDate.now(ZoneOffset.ofHours(9)))
 
 二十四節気と月の満ち欠けは、太陽と月の位置から天文計算（Astronomy Engine）で求め、旧暦・六曜・雑節（土用・入梅など）はそこから導きます。祝日・五節句・記念日・地域の行事は表から引きます。テストでは、国立天文台の暦要項と 2016〜2027 年の日付を照らしています。
 
-散策ガイドの `CalendarChoice` が、チャンネルの好み（`calendar.prefer`・`calendar.skip`、[5-2](../05-station-format/02-package-format.md)）に合わせて 1 つを選び、雑談のプロンプトに **事実として** 渡します。AI がするのは話し方だけで、日付は作りません。暦の事実がない日は、暦の雑談を頼みません。
+kit-walk の `CalendarChoice` が、チャンネルの好み（`calendar.prefer`・`calendar.skip`、[5-2](../05-station-format/02-package-format.md)）に合わせて 1 つを選び、雑談のプロンプトに **事実として** 渡します。AI がするのは話し方だけで、日付は作りません。暦の事実がない日は、暦の雑談を頼みません。
 
 
 ### 話しかけの頻度: TalkLevel
@@ -358,16 +396,16 @@ val facts = koyomi.on(LocalDate.now(ZoneOffset.ofHours(9)))
 
 ```kotlin
 enum class TalkLevel(
-    val label: String,
+    private val words: Words,     // 画面に出す名前（4 つの言語）
     val spotGapMs: Long,          // スポットの案内どうしの間隔
     val silenceMs: Long,          // 話し終わってから黙る時間
     val milestoneDistanceM: Double,
     val milestoneIntervalMs: Long,
     val remarkOnRest: Boolean,    // 休憩の一言をするか
 ) {
-    QUIET("控えめ", 5 * MINUTE, 4 * MINUTE, 2000.0, 30 * MINUTE, remarkOnRest = false),
-    NORMAL("ふつう", 2 * MINUTE, 45 * SECOND, 1000.0, 15 * MINUTE, remarkOnRest = true),
-    CHATTY("おしゃべり", 1 * MINUTE, 20 * SECOND, 500.0, 8 * MINUTE, remarkOnRest = true),
+    QUIET(Words("控えめ", "Quiet", "少说", "조용히"), 5 * MINUTE, 4 * MINUTE, 2000.0, 30 * MINUTE, remarkOnRest = false),
+    NORMAL(Words("ふつう", "Normal", "普通", "보통"), 2 * MINUTE, 30 * SECOND, 1000.0, 15 * MINUTE, remarkOnRest = true),
+    CHATTY(Words("おしゃべり", "Chatty", "多说", "수다스럽게"), 1 * MINUTE, 15 * SECOND, 500.0, 8 * MINUTE, remarkOnRest = true),
 }
 ```
 
@@ -383,10 +421,10 @@ enum class TalkLevel(
 
 | 部品 | 判断すること | テスト |
 |---|---|---|
-| `TalkDecider.decide` | 今の場面で、何を話すか（ルールの順番とゲート） | `TalkDeciderTest`（21 件、場面ごと） |
+| `TalkDecider.decide` | 今の場面で、何を話すか（ルールの順番とゲート） | `TalkDeciderTest`（52 件、場面ごと） |
 | `TalkEngine`（`kit-companion`） | ルールを上から聞き、最初の答えを返す仕組み | `TalkEngineTest`（5 件） |
 | `WeatherChangeDetector.detect`（`kit-geo`） | 近いうちに天気が崩れるか、何分後か | `WeatherChangeDetectorTest`（8 件） |
-| `SpotChooser.pick` | 候補のうち、どのスポットを話すか | `SpotChooserTest`（6 件） |
+| `SpotChooser.pick` | 候補のうち、どのスポットを話すか | `SpotChooserTest`（9 件） |
 | `FacilityAdvisor.pick` | どの施設を、どの理由で案内するか | `FacilityAdvisorTest`（8 件） |
 | `WalkSession` | 距離、休憩の時間、チャンネルの切り替え | `WalkSessionStationTest`（6 件） |
 
@@ -427,7 +465,7 @@ object WeatherChangeDetector {
 }
 ```
 
-どこまで先を見るか（`lookaheadMs`）と、どれだけ降れば強い雨か（`heavyMmPerHour`）は、使う側が渡します。散策ガイドは、設定のしきい値から渡す小さな関数を自分の側に持っています（[WeatherChange.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/weather/WeatherChange.kt)）。`TalkDecider` が呼んでいる `WeatherChangeDetector.detect(it, s.now, s.limits)` は、この拡張関数です。
+どこまで先を見るか（`lookaheadMs`）と、どれだけ降れば強い雨か（`heavyMmPerHour`）は、使う側が渡します。散策ガイドは、設定のしきい値から渡す小さな関数を kit-walk の側に持っています（kit-walk の [WeatherChange.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/companion/WeatherChange.kt)）。`TalkDecider` が呼んでいる `WeatherChangeDetector.detect(it, s.now, s.limits)` は、この拡張関数です。
 
 ```kotlin
 /** A change for the worse coming soon, as the settings set the lookahead and heavy rain (platform kit-geo). */
@@ -456,7 +494,7 @@ enum の値は、書いた順に大小を比べられます（`THUNDER < HEAVY_R
 
 ## ハンズオン: 優先順位を壊す
 
-天気の判定は platform、話す判断は SanpoGuide にあります。platform を壊し、SanpoGuide を **手元の platform のソースで** ビルドして、両方のテストで気づけるかを見ます。
+天気の判定は platform の `kit-geo`、話す判断は `kit-walk` にあります。`kit-geo` を壊して、両方のテストで気づけるかを見ます。
 
 ### 1. 天気の判定のテストを流す
 
@@ -495,15 +533,14 @@ WeatherChangeDetectorTest > thunder beats rain, and is news even when it is alre
 
 ### 3. 散歩の場面のテストでも確かめる
 
-SanpoGuide のテストを、壊した platform のソースで流します。`-Pyorisoi.platformDir` を付けると、Gradle が公開済みの platform の代わりに手元のソースを使います（composite build。[1-2](../01-kotlin-android/02-gradle.md)）。
+`kit-walk` の散歩の場面のテストを流します。`kit-walk` は同じ platform の中で `kit-geo` を使っているので、壊した `kit-geo` のソースでビルドされます。
 
 ```sh
-cd ../yorisoi-sanpoguide
-./gradlew -Pyorisoi.platformDir=../yorisoi-platform :app:testDebugUnitTest --tests '*TalkDeciderTest*'
+./gradlew :kit-walk:testDebugUnitTest --tests '*TalkDeciderTest*'
 ```
 
 ```
-21 tests completed, 3 failed
+52 tests completed, 3 failed
 ```
 
 落ちるのは次の 3 件です。
@@ -514,21 +551,20 @@ cd ../yorisoi-sanpoguide
 | planned spots do not outrank weather or channel cues and remain subject to skips | `expected:<THUNDER> but was:<RAIN>` |
 | the same warning waits out its repeat gap | 何も話さないはずが、雨の警告を返す |
 
-雨と雷雨の両方が予報されているとき、雨を先に見つけて返してしまうからです。「雷が来ます、建物に入ってください」と言うべきところで「雨が降りそうです」と言ってしまう、安全に関わる不具合です。判断を `TalkDecider` に移して場面のテストを書いたので、1 つの部品のテストだけでなく、「散歩の場面として何を話すか」のテストでも気づけるようになっています。部品を別のリポジトリに移しても、使う側の場面のテストが、移した先の変更を見張っています。
+雨と雷雨の両方が予報されているとき、雨を先に見つけて返してしまうからです。「雷が来ます、建物に入ってください」と言うべきところで「雨が降りそうです」と言ってしまう、安全に関わる不具合です。判断を `TalkDecider` に移して場面のテストを書いたので、1 つの部品のテストだけでなく、「散歩の場面として何を話すか」のテストでも気づけるようになっています。部品を別のモジュールに分けても、使う側の場面のテストが、分けた先の変更を見張っています。
 
 ただし、`maybeTalk` が警告を実行するときの `it >= change.kind` の意味も逆になります（雨の予告が、雷雨の予告を兼ねてしまう）。こちらは `maybeTalk` の中なので、テストでは見つかりません。enum の並びに意味を持たせるなら、その約束をコメントに書き、テストで守る必要があります。
 
 ### 4. 元に戻す
 
 ```sh
-cd ../yorisoi-platform
 git checkout -- kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/weather/WeatherChange.kt
 git status
 ```
 
 ### 5. 考えてみる
 
-`TalkDecider.rules` で、④日の入りのルールを①天気の急変より上に移したら、どんな場面で困るでしょうか。
+`TalkDecider.rules` で、⑦日の入りのルールを①天気の急変より上に移したら、どんな場面で困るでしょうか。
 
 <details>
 <summary>考え方の例</summary>

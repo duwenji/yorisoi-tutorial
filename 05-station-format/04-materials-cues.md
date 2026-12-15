@@ -48,7 +48,7 @@ AI の語りも、この分け方に入っています（[platform AI-ROLES](htt
 | 第三者の素材集 | 観光協会の解説と写真 | 審査で固定。前もって取得する |
 | チャンネルに同梱の素材 | `channel.json` の `resources` | 審査で固定。パッケージに入っている |
 
-ばらばらに見えますが、アプリはすべてを **同じ形** で扱います（API-MATERIALS I-1）。アプリの側の形は、platform の `kit-channel`（散策ガイドと CycleGuide が共有）にある [Producer.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-channel/src/main/kotlin/io/github/duwenji/yorisoi/kit/channel/material/Producer.kt) の `Producer` です。
+ばらばらに見えますが、アプリはすべてを **同じ形** で扱います（API-MATERIALS I-1）。アプリの側の形は、platform の `kit-channel`（3 つのアプリが共有）にある [Producer.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-channel/src/main/kotlin/io/github/duwenji/yorisoi/kit/channel/material/Producer.kt) の `Producer` です。
 
 ```kotlin
 interface Producer {
@@ -127,7 +127,7 @@ object ProducerPolicy {
 ```kotlin
 /** Spot narration by the AI (`GuideRepository`). */
 val AI_GUIDE = ProducerDescriptor(
-    "${PREFIX}ai-guide", VERSION, setOf(MaterialType.TEXT), setOf(SubjectKind.SPOT),
+    "${PREFIX}ai-guide", VERSION, setOf(MaterialType.TEXT), setOf(SubjectKind.SPOT, SubjectKind.POINT),
     Trust.BUILTIN, Fetch.ON_DEMAND, Exposure.SUBJECT, generated = true, params = setOf("persona", "focus", "length"),
 )
 ```
@@ -167,16 +167,17 @@ sealed interface Trigger {
     data class Spot(val osm: String, val name: String?) : Trigger
     /** Any spot of these kinds (API-CHANNEL-PACKAGE, `"any": true`). */
     data class AnySpot(val categories: List<SpotKind>) : Trigger
-    data class Point(val lat: Double, val lon: Double, val radiusM: Int) : Trigger
+    /** [name]: what the point is, for the AI's narration (`builtin:ai-guide`; REQ-CHANNEL-CONTROLS D-10). */
+    data class Point(val lat: Double, val lon: Double, val radiusM: Int, val name: String? = null) : Trigger
     data class Event(val event: CueEvent) : Trigger
 }
 ```
 
 | 条件 | 当たるとき | 散歩の中で調べる場所 |
 |---|---|---|
-| `Spot` | その OSM のスポット（または同じ名前のスポット）に近づいた | `maybeTalk` の ③（[3-4](../03-walk/04-maybe-talk.md)） |
-| `AnySpot` | 指定した種類（寺・神社など）のどのスポットでも | ③。名指しのきっかけがないスポットだけ |
-| `Point` | 緯度・経度と半径（20〜300m）の中に入った | ③b |
+| `Spot` | その OSM のスポット（または同じ名前のスポット）に近づいた | `maybeTalk` の ⑨（[3-4](../03-walk/04-maybe-talk.md)） |
+| `AnySpot` | 指定した種類（寺・神社など）のどのスポットでも | ⑨。名指しのきっかけがないスポットだけ |
+| `Point` | 緯度・経度と半径（20〜300m）の中に入った。`name` を書くと、AI の解説がその名前の場所として話す | ⑤ |
 | `Event` | チャンネルを選んだ・散歩を始めた・終えた | あいさつ・振り返りのあと |
 
 当たったきっかけを探すのは、`kit-channel` の `CueFinder` です。スポットでは、**名指しのきっかけを先に**、なければ種類のきっかけを探します。
@@ -317,14 +318,14 @@ sealed interface CollectionStatus {
 
 アプリは素材の種類を段階的に増やしています（API-CHANNEL-PACKAGE M-1）。
 
-| 段 | 出せるもの | 散策ガイド | CycleGuide |
-|---|---|---|---|
-| 0 | 素材なし | `versionCode` 1 から | `versionCode` 1 から |
-| 1 | 文字・画像 | `versionCode` 1 から（今） | `versionCode` 7 から（今。きっかけの文を読み上げ、画像は飛ばす） |
-| 2 | 音声（`play`・`ambient`） | まだない | まだない |
-| 3 | 映像 | まだない | まだない |
+| 段 | 出せるもの | 散策ガイド | CycleGuide | TabiGuide |
+|---|---|---|---|---|
+| 0 | 素材なし | `versionCode` 1 から | `versionCode` 1 から | `versionCode` 1 から |
+| 1 | 文字・画像 | `versionCode` 1 から（今） | `versionCode` 7 から（今。きっかけの文を読み上げ、画像は飛ばす） | `versionCode` 1 から（今） |
+| 2 | 音声（`play`・`ambient`） | まだない | まだない | まだない |
+| 3 | 映像 | まだない | まだない | まだない |
 
-どの版からどの段を出せるかは、アプリごとに違います。CycleGuide はチャンネルの素材をあとから足したので、第 1 段を出せるのは後の版からです。管理システムの設定（[config.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/config.ts) の `appStageVersions`）では、本番の CycleGuide の第 1 段は、その版が Google Play に出てから書き換えます。先に書き換えると、「アプリの更新が必要です」と出るのに、更新しようにもその版がまだストアにない、ということになるからです（Google Play での配り方は[第 10 部](../10-play/02-tracks.md)）。
+どの版からどの段を出せるかは、アプリごとに違います。CycleGuide はチャンネルの素材をあとから足したので、第 1 段を出せるのは後の版からです。管理システムの設定（[config.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/config.ts) の `appStageVersions`）では、本番の値は、その版が Google Play に出てから書き換えます。新しい読み方（大きな素材集の `appLargeCollectionVersions`、`spots.skip` の個別のスポットや地点のきっかけの AI の解説の `appControlsVersions`）も、同じ形で版を書いています。先に書き換えると、「アプリの更新が必要です」と出るのに、更新しようにもその版がまだストアにない、ということになるからです（Google Play での配り方は[第 10 部](../10-play/02-tracks.md)）。
 
 チャンネルが必要とする段は `MediaStage.required` が数えます。見せ方と素材の種類の両方を見るので、「解説の画面（`sheet`）に映像を並べた」チャンネルは第 3 段になります。
 
@@ -362,7 +363,7 @@ cp ../yorisoi-tutorial/05-station-format/scripts/MyCuesPracticeTest.kt core-form
 
 ```
 rejected: Rejected(code=BAD_CUE, detail=old-cafe: card can't show audio "voice")
-Cue(id=old-cafe, trigger=Spot(osm=node/123456, name=珈琲 古時計), narration=null, repeat=ONCE_PER_WALK, present=[Presentation(presentAs=SPEAK, items=[[Self(id=intro), BuiltIn(id=builtin:ai-guide), BuiltIn(id=builtin:fallback-text)]])])
+Cue(id=old-cafe, trigger=Spot(osm=node/123456, name=珈琲 古時計), narration=null, repeat=ONCE_PER_WALK, present=[Presentation(presentAs=SPEAK, items=[[Self(id=intro), BuiltIn(id=builtin:ai-guide), BuiltIn(id=builtin:fallback-text)]], params=CueParams(categories=null, prelude=null))], gapMin=null, activities=null)
 P-1: a reviewed producer must prefetch (collection:my-photos)
 rejected: Rejected(code=UNRESOLVED_REFERENCE, detail=old-cafe: "kamakura" is not declared)
 rejected: Rejected(code=UNSUPPORTED_RESOURCE, detail=needs app stage 2 (this one shows up to 1))
@@ -371,7 +372,7 @@ xn7 [xn4, xn5, xn6, xn7, xnd, xne, xnh, xnk, xns]
 
 （テストの順番は実行のたびに変わることがあります）
 
-- 2 行目が、読み込んだきっかけです。`"source": ["self#intro", "builtin:ai-guide", "builtin:fallback-text"]` が、`Reference` の 3 つの種類（同梱・組み込み・別名）に読み分けられています。`repeat` を書かなかったので、既定の `ONCE_PER_WALK` です
+- 2 行目が、読み込んだきっかけです。`"source": ["self#intro", "builtin:ai-guide", "builtin:fallback-text"]` が、`Reference` の 3 つの種類（同梱・組み込み・別名）に読み分けられています。`repeat` を書かなかったので、既定の `ONCE_PER_WALK` です。`gapMin`（同じきっかけの間をあける分）と `activities`（どの過ごし方で出すか）も書かなかったので null です
 - 3 行目は、Wikimedia の写真と同じ記述の `trust` だけを `reviewed` に変えたものです。「見せるときに取りに行く」のは、アプリのコードにしか許されません
 - 最後の行が、鶴岡八幡宮のあたり（`xn7`）と、その周りの 8 マスです
 
@@ -440,7 +441,7 @@ git status
 </details>
 
 <details>
-<summary>問 3. 音声を流すきっかけを持つチャンネルが承認されました。今のアプリ（<code>versionCode</code> 1）を使っている散策者には、どう見えますか。</summary>
+<summary>問 3. 音声を流すきっかけを持つチャンネルが承認されました。今のアプリを使っている散策者には、どう見えますか。</summary>
 
 チャンネルの一覧には出ますが、「アプリの更新が必要です」と表示され、取り込めません。管理システムは、音声を使うチャンネルの `minAppVersions` を、第 2 段の版（今は `9999`、[8-2](../08-aws/02-cdk.md) の `appStageVersions`）にしてリストに載せます。今のアプリはそれより古いので、`ChannelSync.install` がパッケージを取りに行く前に止めます。仮にパッケージを取ってきても、`StationValidator` が `MEDIA_STAGE` 1 で確かめて `unsupported_resource` で拒みます。
 

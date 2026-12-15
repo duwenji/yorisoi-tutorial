@@ -37,9 +37,10 @@ private val fused by lazy { LocationServices.getFusedLocationProviderClient(this
 val loc = fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null).await()
     ?: fused.lastLocation.await()
 if (loc == null) {
-    _error.value = "現在地を取得できませんでした"
+    _error.value = app.texts.getString(R.string.no_location)   // 現在地を取得できませんでした
 } else {
-    // … スポットを検索する …
+    app.spots.onLocation(loc, forceRefresh = true)            // スポットを検索し直す
+    // …
 }
 ```
 
@@ -63,7 +64,7 @@ private fun isLocationEnabled(): Boolean =
 散歩中は、位置の更新を受け取り続けます。
 
 ```kotlin
-@SuppressLint("MissingPermission") // Checked by MainActivity before starting the service.
+@SuppressLint("MissingPermission") // Checked by the app's main screen before starting the service.
 private fun startLocationUpdates() {
     val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000L)
         .setMinUpdateDistanceMeters(10f)
@@ -86,7 +87,7 @@ private val callback = object : LocationCallback() {
 | `Looper.getMainLooper()` | コールバックをメインスレッドで呼ぶ |
 
 - `object : LocationCallback() { … }` は、クラスに名前を付けずにその場で作る書き方（オブジェクト式）です
-- `@SuppressLint("MissingPermission")` は、「権限の確認はほかでしている」と lint の警告を黙らせる印です。コメントのとおり、`MainActivity` が権限を確かめてから Service を起動します
+- `@SuppressLint("MissingPermission")` は、「権限の確認はほかでしている」と lint の警告を黙らせる印です。コメントのとおり、アプリの画面（`WalkActivity` の散策を始めるボタン）が権限を確かめてから Service を起動します
 - 止めるのは `onDestroy` の `fused.removeLocationUpdates(callback)`（[3-2](02-service.md)）
 
 「10m 以上動いたときだけ」なので、**立ち止まっていると位置の更新が来ません**。休憩の声かけ（4 分とどまったら）は位置の更新では判断できないので、3 秒ごとのタイマーが要るのです（[3-1](01-coroutines.md) の `startTicker` のコメント: "Location updates stop while the user stands still."）。
@@ -97,7 +98,10 @@ private val callback = object : LocationCallback() {
 private fun onLocation(location: Location) {
     val s = session ?: return
     lastLocation = location
-    s.onLocation(location)          // 距離と休憩の判定
+    app.spots.moveTo(location)      // あいさつで使う周りのスポットを、ここから測る
+    val riding = s.onLocation(location)   // 距離・休憩・乗り物の判定
+    app.diagnostics.event("location", /* 緯度・経度・精度・速さ・距離 */)
+    riding?.let { onRidingChange(s, location, it) }   // 乗った・降りた
     app.feed.update(s)              // 画面の数字を更新
     lifecycleScope.launch {
         if (!greeted) {             // 最初の位置で、天気を取ってあいさつ
@@ -106,14 +110,23 @@ private fun onLocation(location: Location) {
             talk {
                 if (app.stations.current.value.talksOn(TalkEventKind.START)) speakLine(app.narration.line(TalkEvent.Start, s, weather))
                 // The channel's own cues for the start come after the greeting (API-CHANNEL-PACKAGE `event: start`).
-                eventCues(s, CueEvent.START, Subject.Event(TalkEvent.Start))
+                eventCues(s, CueEvent.START, EventSubject(TalkEvent.Start))
             }
+            greetingDone = true
         }
         try {
-            app.spots.onLocation(location)   // 300m 動いたらスポットを検索し直す（3-1 の Mutex）
+            app.spots.onLocation(location)   // 500m 動いたらスポットを検索し直す（3-1 の Mutex）
+            // … 検索し直したら、散歩の詳しい記録に残す …
+        } catch (e: CancellationException) {
+            throw e                          // 散歩が終わっただけ。失敗ではない
         } catch (e: Exception) {
             Log.w(TAG, "Spot search failed", e)
+            app.diagnostics.event("spot_search_failed", /* … */)
         }
+        refreshLocalEvents(s)                // 地域の催し
+        app.references.around(LatLon(location.latitude, location.longitude))   // 近くの参考の文章を読み直す（3-4・8-10）
+        checkResearch(s, location)           // 準備役の AI（4-6）
+        // …
         maybeTalk()                 // 話すかどうか（3-4）
     }
 }
@@ -126,22 +139,26 @@ private fun onLocation(location: Location) {
 GPS の位置は、止まっていても数 m〜十数 m 揺れます。揺れをそのまま足すと、立っているだけで距離が増えていきます。[WalkSession.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-walk/src/main/kotlin/io/github/duwenji/yorisoi/kit/walk/companion/WalkSession.kt) は、3 つの工夫で揺れを除いています。
 
 ```kotlin
-/** Adds movement to the distance, ignoring GPS jitter and poor fixes. */
-fun onLocation(location: Location) {
-    if (location.hasAccuracy() && location.accuracy > MAX_ACCURACY_M) return
+fun onLocation(location: Location): RidingChange? {
+    if (location.hasAccuracy() && location.accuracy > MAX_ACCURACY_M) return null
+    val at = location.time.takeIf { it > 0 } ?: System.currentTimeMillis()
+    val change = ridingDetector.update(RidingFix(at, location.latitude, location.longitude, location.accuracy, /* GPS の速さ */))
     val last = lastCounted
     if (last == null) {
         lastCounted = location
         route += LatLon(location.latitude, location.longitude)
     } else {
-        val step = last.distanceTo(location)
+        val step = last.distanceTo(location).toDouble()
         if (step >= MIN_STEP_M) {
-            distanceM += step
+            if (riding) ridingDistanceM += step else distanceM += step
             lastCounted = location
-            if (route.size < MAX_ROUTE_POINTS) route += LatLon(location.latitude, location.longitude)
+            // … 経路に足す（MAX_ROUTE_POINTS まで）。直近の歩みも少し覚えておく …
         }
     }
+    // …
+    change?.let(::onRidingChange)
     trackRest(location)
+    return change
 }
 
 private companion object {
@@ -155,6 +172,8 @@ private companion object {
 1. **精度の悪い位置は捨てる**: `location.accuracy` は「本当の位置は、この半径（m）の中にある」という見積もりです。50m より悪い位置（ビルの谷間や屋内など）は使いません
 2. **8m 未満の動きは足さない**: 前に数えた位置から 8m 以上離れたときだけ、その距離を足します。比べる相手は「直前に届いた位置」ではなく「最後に数えた位置」（`lastCounted`）です。こうすると、小さな揺れが積み重なりません
 3. **経路は 3,000 点まで**: 長い散歩で記録が大きくなりすぎないように
+
+乗り物に乗っている間の動きは、`distanceM` ではなく `ridingDistanceM` に足します（下の「乗り物に乗ったか」）。
 
 ### 休憩の判定
 
@@ -312,16 +331,18 @@ private fun angleBetween(a: Float, b: Float): Float = abs(((b - a) % 360 + 540) 
 private fun normalize(degrees: Float) = ((degrees % 360) + 360) % 360
 ```
 
-platform の `kit-geo` にある [Facility.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/Facility.kt) の `relativeDirection` は、歩いている向きに対して施設がどちらにあるかを「前方・右手・左手・後ろ」で答えます。施設の案内（「右手 50m にトイレがあります」）に使われます。
+platform の `kit-geo` にある [Facility.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/Facility.kt) の `relativeSide` は、歩いている向きに対して施設がどちらにあるかを「前方・右手・左手・後ろ」で答えます。施設の案内（「右手 50m にトイレがあります」）に使われます。答えは 4 つの言語の組（`Words`）で、`relativeDirection` はその日本語を返します。
 
 ```kotlin
-fun relativeDirection(heading: Float, bearing: Float): String {
+fun relativeDirection(heading: Float, bearing: Float): String = relativeSide(heading, bearing).ja
+
+fun relativeSide(heading: Float, bearing: Float): Words {
     val diff = ((bearing - heading) % 360 + 540) % 360 - 180 // -180..180, positive = right
     return when {
-        diff in -45f..45f -> "前方"
-        diff in 45f..135f -> "右手"
-        diff in -135f..-45f -> "左手"
-        else -> "後ろ"
+        diff in -45f..45f -> Words("前方", "ahead", "前方", "앞쪽")
+        diff in 45f..135f -> Words("右手", "on the right", "右边", "오른쪽")
+        diff in -135f..-45f -> Words("左手", "on the left", "左边", "왼쪽")
+        else -> Words("後ろ", "behind", "后面", "뒤쪽")
     }
 }
 ```
@@ -360,7 +381,7 @@ fun `a place's side is told from the way the user goes`() {
 
 ### 2. 素朴な引き算にしてみる
 
-[Facility.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/Facility.kt) の `relativeDirection` の 1 行目を、
+[Facility.kt](https://github.com/duwenji/yorisoi-platform/blob/main/kit-geo/src/main/java/io/github/duwenji/yorisoi/kit/geo/Facility.kt) の `relativeSide` の 1 行目（`val diff = …`）を、
 
 ```kotlin
 val diff = bearing - heading
@@ -375,7 +396,7 @@ cd ../yorisoi-platform
 
 ```
 OverpassFacilitiesTest > a place's side is told from the way the user goes FAILED
-5 tests completed, 1 failed
+6 tests completed, 1 failed
 ```
 
 レポートを開くと `expected:<[前方]> but was:<[後ろ]>` と出ています。北北西を向いて北北東の施設を「後ろ」と案内してしまうわけです。北をまたぐ角度だけで起きる誤りなので、テストがなければ気づきにくい不具合です。
@@ -397,7 +418,7 @@ Android Studio のエミュレータには、位置を動かす道具があり�
 
 散策ガイドで散策を始めてから経路を再生すると、距離が増え、スポットの 60m 以内に来ると案内が始まります。エミュレータには方位センサーの値を変える道具（「Virtual sensors」）もあり、地図の扇形の向きが変わるのを見られます。
 
-> 散策中は AI が呼ばれます（AI のキーを設定していれば、その料金がかかります）。
+> 散策中は AI が呼ばれます（運営の AI なら 1 日に使える回数に数えられ、自分の AI のキーを設定していればその料金がかかります）。
 
 ## つまずきやすいところ
 

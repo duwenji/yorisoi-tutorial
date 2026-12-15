@@ -154,7 +154,7 @@ export type ProblemCode = Problem['code'];
 }
 ```
 
-`code` の取りうる値は、OpenAPI の `Problem` の `enum` に 23 個並んでいます（`invalid_request`・`forbidden`・`not_found`・`precondition_failed`…）。
+`code` の取りうる値は、OpenAPI の `Problem` の `enum` に 30 個並んでいます（`invalid_request`・`forbidden`・`not_found`・`precondition_failed`…）。
 
 サーバーの [api/src/console/http.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/console/http.ts) は、それぞれの `code` を HTTP のステータスに対応させています。
 
@@ -322,13 +322,13 @@ const operator = session.me.roles.includes('operator');
 を、`session.me.role.includes('operator')`（`s` を消す）に変えて、`npx tsc -b` を実行します。
 
 ```
-web/src/main.tsx(85,31): error TS2551: Property 'role' does not exist on type '{ sub: string; roles: ("operator" | "publisher")[]; … }'. Did you mean 'roles'?
+web/src/main.tsx(99,31): error TS2551: Property 'role' does not exist on type '{ sub: string; roles: ("operator" | "publisher")[]; … }'. Did you mean 'roles'?
 ```
 
 「`roles` のことでは？」と教えてくれます。次に、`includes('operator')` を `includes('admin')` に変えてみてください。
 
 ```
-web/src/main.tsx(85,46): error TS2345: Argument of type '"admin"' is not assignable to parameter of type '"operator" | "publisher"'.
+web/src/main.tsx(99,46): error TS2345: Argument of type '"admin"' is not assignable to parameter of type '"operator" | "publisher"'.
 ```
 
 契約にない役割は書けません。確かめたら元に戻します（`git checkout -- web/src/main.tsx`）。
@@ -338,7 +338,7 @@ web/src/main.tsx(85,46): error TS2345: Argument of type '"admin"' is not assigna
 [web/src/pages/channel.tsx](https://github.com/duwenji/yorisoi-console/blob/main/web/src/pages/channel.tsx) の取り下げの呼び出しで、`body: { reason, severity, …` から `severity, ` を消して、`npx tsc -b` を実行します。
 
 ```
-error TS2322: Type '{ reason: string; versions?: number[] | undefined; }' is not assignable to type '{ versions?: number[] | undefined; reason: string; severity: "high" | "low"; } & {}'.
+web/src/pages/channel.tsx(80,19): error TS2322: Type '{ reason: string; versions?: number[] | undefined; }' is not assignable to type '{ versions?: number[] | undefined; reason: string; severity: "high" | "low"; } & {}'.
   Property 'severity' is missing in type …
 ```
 
@@ -356,7 +356,7 @@ npx tsc -b
 ```
 ✨ openapi-typescript 7.13.0
 🚀 ../../docs/contracts/api/console.openapi.yaml → src/schema.ts [76ms]
-api/src/console/http.ts(26,7): error TS2741: Property 'maintenance' is missing in type '{ invalid_request: number; … }' but required in type 'Record<…, number>'.
+api/src/console/http.ts(30,7): error TS2741: Property 'maintenance' is missing in type '{ invalid_request: number; … }' but required in type 'Record<…, number>'.
 ```
 
 契約にエラーコードを足しただけで、サーバーの `STATUS` が「`maintenance` の HTTP ステータスが決まっていない」とコンパイルで止まりました。画面の `MESSAGES` は `Partial` なので止まりません（画面の言葉は、なければ汎用の文で足りる）。

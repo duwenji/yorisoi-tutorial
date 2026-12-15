@@ -42,13 +42,13 @@ flowchart LR
     end
 ```
 
-`MainActivity` は `by viewModels()` で ViewModel を受け取っていました（[1-3](../01-kotlin-android/03-android-components.md)）。
+`WalkActivity` は `by viewModels()` で ViewModel を受け取っていました（[1-3](../01-kotlin-android/03-android-components.md)）。
 
 ```kotlin
 private val viewModel: MainViewModel by viewModels()
 ```
 
-回転して `MainActivity` が作り直されても、`by viewModels()` は **前と同じ** `MainViewModel` を返します。だから、取ってきたスポットも、生成中の解説も消えません。
+回転して Activity が作り直されても、`by viewModels()` は **前と同じ** `MainViewModel` を返します。だから、取ってきたスポットも、生成中の解説も消えません。
 
 ## StateFlow: 変わる値を流す
 
@@ -98,7 +98,7 @@ data class SelectedSpot(val item: SpotItem, val guide: GuideState, val photo: Ph
 
 ```kotlin
 fun select(item: SpotItem) {
-    routeTarget.value = item.poi
+    routes.show(RouteTarget.of(item.poi))
     // The same spot again keeps the guide already written for it.
     if (_selected.value?.item?.poi?.id == item.poi.id) return
     _guideOpen.value = false
@@ -113,8 +113,8 @@ private fun guideFor(item: SpotItem): Deferred<GuideState> {
     val job = viewModelScope.async {
         val state = when (val result = app.narration.sheetGuide(item.poi, item.distanceM)) {
             is MaterialResult.Ready -> GuideState.Ready((result.material.content as Content.Text).text, /* … */)
-            is MaterialResult.Unavailable -> GuideState.Failed("解説の生成に失敗しました: ${result.detail}")
-            MaterialResult.None -> GuideState.Failed("解説の生成に失敗しました")
+            is MaterialResult.Unavailable -> GuideState.Failed(app.texts.getString(R.string.guide_failed_detail, result.detail))
+            MaterialResult.None -> GuideState.Failed(app.texts.getString(R.string.guide_failed))
         }
         updateSelected(item) { it.copy(guide = state) }
         state
@@ -147,9 +147,12 @@ fun MainScreen(
     viewModel: MainViewModel,
     hasLocationPermission: Boolean,
     onRequestPermission: () -> Unit,
+    onOpenLocationSettings: () -> Unit,
+    onOpenVoiceSettings: () -> Unit,
     onToggleWalk: (walking: Boolean) -> Unit,
     onOpenSettings: () -> Unit,
-    // …
+    onOpenHistory: () -> Unit,
+    onOpenChannels: () -> Unit,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val liveWalk by viewModel.liveWalk.collectAsStateWithLifecycle()
@@ -191,19 +194,19 @@ flowchart TB
 if (walking) {
     FilledTonalButton(onClick = onToggleWalk, modifier = Modifier.heightIn(min = 48.dp)) {
         // …
-        Text("散策を終える")
+        Text(stringResource(R.string.walk_end))
     }
 }
 // …
 if (!walking) {
     Button(onClick = onToggleWalk, /* … */) {
         // …
-        Text("散策をはじめる", style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.walk_start), style = MaterialTheme.typography.titleSmall)
     }
 }
 ```
 
-ボタンは「押された」と伝えるだけです。散策を始めるか終えるかは、`MainScreen` から受け取った `onToggleWalk` の先にある `MainActivity` が決め、`WalkService` を起動します。どちらのボタンを出すかは `walking`（状態）から決まります。散策が始まると `WalkService.walking` が `true` になり、それを読んでいるシートが「散策を終える」のボタンに描き直されます。ボタンが自分で文字を書き換えることはありません。
+`R.string.walk_end`・`R.string.walk_start` は「散策を終える」「散策をはじめる」の文字列の資源です（4 つの言語）。ボタンは「押された」と伝えるだけです。散策を始めるか終えるかは、`MainScreen` から受け取った `onToggleWalk` の先にある `WalkActivity` が決めます（始めるときは計画の画面を開き、終えるときは `WalkService` を止める。[1-3](../01-kotlin-android/03-android-components.md)）。どちらのボタンを出すかは `walking`（状態）から決まります。散策が始まると `WalkService.walking` が `true` になり、それを読んでいるシートが「散策を終える」のボタンに描き直されます。ボタンが自分で文字を書き換えることはありません。
 
 ## 流れを組み合わせる: combine と stateIn
 
@@ -235,7 +238,7 @@ val spots: StateFlow<List<SpotItem>> = combine(
 
 ## ViewModel の外にある状態
 
-`MainViewModel` の StateFlow の多くは、自分で持たずに **SanpoApp の部品から借りています**。
+`MainViewModel` の StateFlow の多くは、自分で持たずに **`WalkApplication` の部品から借りています**（`app` は `application as WalkApplication`）。
 
 ```kotlin
 val location: StateFlow<Location?> = app.spots.location
@@ -244,7 +247,7 @@ val settings: StateFlow<GuideSettings> = app.settings.settings
 val station: StateFlow<Station> = app.stations.current
 ```
 
-設定や今のチャンネルは、画面だけでなく `WalkService` も使います。だから画面の ViewModel ではなく、アプリ全体で共有する部品（`SanpoApp` が持つ `SettingsRepository` など）が持っています。散策中に画面でチャンネルを変えると、同じ StateFlow を見ている `WalkService` がすぐに気づき、新しいチャンネルで話し始めます。
+設定や今のチャンネルは、画面だけでなく `WalkService` も使います。だから画面の ViewModel ではなく、アプリ全体で共有する部品（`WalkApplication` が持つ `SettingsRepository` など）が持っています。散策中に画面でチャンネルを変えると、同じ StateFlow を見ている `WalkService` がすぐに気づき、新しいチャンネルで話し始めます。
 
 ```mermaid
 flowchart LR
@@ -271,7 +274,7 @@ val current: StateFlow<Station> = combine(choice, list) { c, l -> select(c, l) }
 ```kotlin
 /** Edits a draft of the settings; nothing is persisted until [save], apart from developer mode and clearing the spot cache. */
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
-    private val repo = (application as SanpoApp).settings
+    private val repo = (application as WalkApplication).settings
 
     private val _draft = MutableStateFlow(repo.settings.value)
     val draft: StateFlow<GuideSettings> = _draft.asStateFlow()
@@ -316,7 +319,7 @@ BackHandler(onBack = ::leave)
 ```
 
 - 上部の戻るボタンも、端末の戻る操作も、同じ `leave` を呼ぶ。変更があれば、ダイアログで「保存して戻る」か「保存しないで戻る」かを尋ねる
-- `BackHandler` は、端末の戻る操作を横取りする。`MainActivity` にも「メイン画面に戻る」`BackHandler` があるが、あとから置いた（内側の）ものが先に呼ばれるので、設定画面のほうが勝つ
+- `BackHandler` は、端末の戻る操作を横取りする。`WalkActivity` にも「メイン画面に戻る」`BackHandler` があるが、あとから置いた（内側の）ものが先に呼ばれるので、設定画面のほうが勝つ
 - ダイアログを出しているかどうか（`askLeave`）は `rememberSaveable` で覚えるので、画面を回転してもダイアログが消えない
 
 ## ハンズオン: StateFlow の性質を確かめる
@@ -407,7 +410,7 @@ git status
 <details>
 <summary>問 1. <code>MainScreen</code> の散策のボタンを押してから、文字が「散策を終える」に変わるまでの流れを説明してください。</summary>
 
-ボタンが `onToggleWalk(walking)` を呼ぶ → `MainActivity` が `WalkService.start` で散策を始める → `WalkService` が `walking`（StateFlow）を `true` にする → `MainViewModel.walking` を `collectAsStateWithLifecycle` で読んでいる `MainScreen` が再コンポーズされ、ボタンの文字が変わります。ボタン自身は文字を書き換えません。
+ボタンが `onToggleWalk(walking)` を呼ぶ → `WalkActivity` が散策の計画の画面を開き、計画が決まると `WalkService.start` で散策を始める → `WalkService` が `walking`（StateFlow）を `true` にする → `MainViewModel.walking` を `collectAsStateWithLifecycle` で読んでいる `MainScreen` が再コンポーズされ、ボタンの文字が変わります。ボタン自身は文字を書き換えません。
 
 </details>
 

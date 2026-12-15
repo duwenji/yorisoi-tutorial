@@ -9,6 +9,8 @@
 - 端末に AI のキーを置かずに、運営の負担で AI を使わせる「中継」の形
 - 本物のアプリだけに使わせる仕組み（使い捨ての値・Play Integrity・トークン）
 - 1 日の回数と 1 か月の費用を、DynamoDB の条件つきの更新で守る方法
+- たっぷりプラン: Google Play の購入を中継が確かめて、上限を広げる
+- 使われ方を、だれのものか分からない形で日ごとに残す
 - 設定を配備し直さずに変える（Parameter Store）
 - Amazon Bedrock の Converse API で、モデルを差し替えられるように呼ぶ
 - 「残さないもの」をテストで守る
@@ -29,6 +31,8 @@ flowchart LR
     FN --> PS["Parameter Store<br/>1 日の上限・月の予算・モデル"]
     FN --> BR["Amazon Bedrock<br/>（東京で処理するモデル）"]
     FN -. "本物のアプリかを聞く" .-> PI["Google<br/>Play Integrity"]
+    FN -. "購入を確かめる" .-> PB["Google Play<br/>Developer API"]
+    U["Lambda<br/>relay/usage-handler.ts<br/>（毎日 0 時 30 分）"] --> DB
     FN --> CW["CloudWatch<br/>数だけのログと警報"]
 ```
 
@@ -37,7 +41,7 @@ flowchart LR
 | 守るもの | どう守るか | 決定 |
 |---|---|---|
 | だれが使えるか | Play から入れた本物のアプリだけ | R-7 |
-| どれだけ使えるか | 1 台 1 日 30 回（運営が 5〜300 で変えられる。準備役と手がかり作りはその 2 割まで）、1 か月の予算 | R-2・R-10・R-14 |
+| どれだけ使えるか | 1 台 1 日 30 回、たっぷりプランは 1 つの購入につき 1 日 200 回（どちらも運営が 5〜300 で変えられる。準備役と手がかり作りはその 2 割まで）、1 か月の予算 | R-2・R-10・R-14・R-16 |
 | 何を残すか | プロンプトと返事は保存しない。数だけを残す | R-13 |
 
 ## 管理システムとは別のスタックにする
@@ -83,12 +87,20 @@ export interface RelayPorts {
   packages: string[];
   settings: () => Promise<Settings>;
   verifyIntegrity?: (token: string, expect: { packageName: string; requestHash: string; now: Date }) => Promise<string | undefined>;
-  generate: (model: ModelChoice, system: string, user: string) => Promise<ModelReply>;
+  generate: (model: ModelChoice, system: string, user: string, maxTokens: number) => Promise<ModelReply>;
+  converse: (model: ModelChoice, call: AgentCall, maxTokens: number) => Promise<AgentReply>;
+  tools: Record<number, ToolDefinition[]>;
   metric: (name: string, value: number) => void;
+  purchases?: {
+    check: (packageName: string, purchaseToken: string) => Promise<PurchaseCheck | undefined>;
+    acknowledge: (packageName: string, productId: string, purchaseToken: string) => Promise<void>;
+  };
+  plusProducts: string[];
+  // …
 }
 ```
 
-本物は [aws.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/aws.ts) の `awsPorts` が作り、テストは代役を渡します。時計（`now`）・乱数（`random`）・AI（`generate`）まで外から受け取るので、テストでは「日本時間の 0 時をまたぐ」「AI が失敗する」「月の予算を超える」を一瞬で作れます。[2-3](../02-compose/03-manual-di.md) の `ChannelSync`、[8-8](08-kotlin-lambda.md) の機械審査と同じ作りです。
+本物は [aws.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/aws.ts) の `awsPorts` が作り、テストは代役を渡します。時計（`now`）・乱数（`random`）・AI（`generate`・準備役の `converse`）・Google Play の購入の確かめ（`purchases`）まで外から受け取るので、テストでは「日本時間の 0 時をまたぐ」「AI が失敗する」「月の予算を超える」を一瞬で作れます。[2-3](../02-compose/03-manual-di.md) の `ChannelSync`、[8-8](08-kotlin-lambda.md) の機械審査と同じ作りです。
 
 `verifyIntegrity` が `?`（なくてもよい）なのは、開発用の中継では Play Integrity を確かめないからです（下で見ます）。
 
@@ -164,26 +176,34 @@ await ports.db.send(
 
 ## 回数を守る: 先に 1 つ取る
 
-`generate` は、AI を呼ぶ **前に**、今日の回数を 1 つ取ります。
+AI を呼ぶ処理（解説・話しかけの `generate`、準備役の `agent`）は、どれも AI を呼ぶ **前に**、今日の回数を 1 つ取ります（`takeOne`）。
 
 ```ts
-// Take one of today's calls before calling, so parallel calls can't pass the limit; give it back
-// when the model's service fails (API-AI-RELAY「回数の数え方」).
-const out = await ports.db.send(
-  new UpdateCommand({
-    TableName: ports.table,
-    Key: quotaKey(install, now),
-    UpdateExpression: 'ADD #n :one SET #ttl = :ttl',
-    ConditionExpression: 'attribute_not_exists(#n) OR #n < :limit',
-    // …
-    ReturnValues: 'UPDATED_NEW',
-  }),
-);
+/** Takes one of today's calls before calling, so parallel calls can't pass the limit. */
+async function takeOne(ports: RelayPorts, caller: Caller, key: { PK: string; SK: string }, dailyLimit: number, keepUntil: number): Promise<number> {
+  try {
+    const out = await ports.db.send(
+      new UpdateCommand({
+        TableName: ports.table,
+        Key: key,
+        UpdateExpression: 'ADD #n :one SET #ttl = :ttl',
+        ConditionExpression: 'attribute_not_exists(#n) OR #n < :limit',
+        ExpressionAttributeNames: { '#n': 'count', '#ttl': 'ttl' },
+        ExpressionAttributeValues: { ':one': 1, ':limit': dailyLimit, ':ttl': keepUntil },
+        ReturnValues: 'UPDATED_NEW',
+      }),
+    );
+    return Number(out.Attributes?.count ?? 1);
+  } catch (e) {
+    if (isConditionFailure(e)) throw new RelayError('daily_limit_reached', 'Today’s calls are used up', await quotaOf(ports, caller, dailyLimit));
+    throw e;
+  }
+}
 ```
 
 もし「今の回数を読む → 上限より少なければ AI を呼ぶ → 回数を足す」と 3 回に分けて書くと、同じ端末から 2 つの要求が同時に来たとき、どちらも「まだ 29 回」と読んで、31 回目まで通ってしまいます。**読んで確かめて足す、を 1 回の条件つき更新で行う** ので、同時に来ても上限を超えません。
 
-回数の鍵は `QUOTA#<install>` と `DAY#<日本の日付>` です。日付が鍵に入っているので、日本時間の 0 時を過ぎれば新しい日の記録になり、数え直しの処理は要りません。古い記録は TTL で 7 日後に消えます。
+回数の鍵（`quotaKey(caller.counter, now)`）は `QUOTA#<数える相手>` と `DAY#<日本の日付>` です。数える相手は、無料なら端末（installId の HMAC）、たっぷりプランなら購入（`P-` と購入トークンのハッシュ）です。日付が鍵に入っているので、日本時間の 0 時を過ぎれば新しい日の記録になり、数え直しの処理は要りません。古い記録は TTL で 7 日後に消えます。
 
 先に取った回数は、AI のサービスが失敗したら返します（`ADD #n :minus`）。散策者のせいでない失敗で、回数を減らさないためです。一方、AI が答えを断った（`model_refused`）・途中で切れた（`incomplete_output`）ときは、AI を呼んだ費用がかかっているので、返しません。
 
@@ -204,16 +224,61 @@ await ports.db.send(
 
 AWS には予算を見張る **AWS Budgets** もありますが、請求の反映が数時間〜1 日遅れます。その間に使われすぎるので、止める判断には使わず、中継が自分で足し上げています。
 
+## たっぷりプラン: 購入を中継が確かめる
+
+アプリは無料で、1 日 30 回を超えて使いたい人は、アプリの中で **たっぷりプラン**（定期購入）を買えます（R-15〜R-23）。上限は 1 日 200 回です。
+
+アプリが「買いました」と言うだけで上限を広げると、改造したアプリがいくらでも使えてしまいます。そこで、アプリは Google Play の課金ライブラリで買ったあと、**購入トークン** を中継の `POST /v1/plan` に送り、中継が Google に確かめます（[relay.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/relay.ts) の `plan`）。
+
+```ts
+const check = await ports.purchases.check(caller.packageName, purchaseToken);
+if (!check || !check.productIds.includes(productId)) throw new RelayError('invalid_request', 'The purchase is not this app’s plan');
+const now = ports.now();
+if (!check.active || !check.expiresAt || (check.test && !ports.acceptTestPurchases)) {
+  ports.metric('PlanNotActive', 1);
+  throw new RelayError('plan_not_active', 'The plan is not active');
+}
+if (!check.acknowledged) await ports.purchases.acknowledge(caller.packageName, productId, purchaseToken);
+```
+
+- **Google に聞く**: `purchases.check` は Google Play Developer API（`purchases.subscriptionsv2.get`）を呼びます（[play-billing.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/play-billing.ts) の `readPurchase` が返事を読む）。パッケージ名がセッションのアプリと同じか、商品がたっぷりプランか、有効か、いつまでかを確かめます
+- **承認する**: Play は、3 日以内に承認（acknowledge）されない購入を返金します。中継が確かめてから承認するので、中継が認めた購入だけが残ります
+- **数える単位は購入ごと**: 確かめた購入は、購入トークンの **ハッシュ** だけを残し（R-13）、回数を `QUOTA#P-<ハッシュ>` で数えます。同じ購入を何台にも入れても、上限は台数倍になりません（R-16）
+- **更新の切れ目**: 定期購入の更新を Google が処理している間は、期限が少し過ぎても、たっぷりプランのまま続けます（`RENEWAL_MINUTES`）
+
+Google に聞くための鍵（サービスアカウント）は、Play Integrity と同じく Secrets Manager に手で入れます。サービスアカウントの仕組みは第 10 部で扱います。
+
+## 確かめる AI の回数は数えない
+
+話し手が作った解説は、もう 1 つの AI（**確かめる AI**、`kind` が `review`）が事実と言い切りを確かめ、必要なら作り直させます（platform [TALK-QUALITY](https://github.com/duwenji/yorisoi-platform/blob/main/docs/overview/talk-quality.md) C-9）。確かめと作り直しは、散策者が頼んだものではないので、1 日の回数に数えません。
+
+ただ、「数えない」呼び出しを無制限にすると、回数の守りに穴が開きます。そこで、解説を作ったときに中継が `reviewId` を返し、それを付けた呼び出しだけを、1 つの解説につき **2n + 1 回**（n は作り直しの最大の回数。確かめが n + 1 回、作り直しが n 回）まで数えません（C-10）。`REVIEW#<ハッシュ>` の項目の残り（`left`）を、条件つきで 1 つずつ減らして数えます（`takeUncounted`）。回数と同じ「読んで確かめて減らす、を 1 回で」の形です。
+
+## 使われ方を日ごとに残す
+
+1 日の上限は、何回にすればよいでしょう。決めるには、散策者がふだん何回使っているかを知る必要があります。でも中継は、プロンプトも、だれが使ったかも残さない約束です（R-13）。
+
+そこで、毎日 0 時 30 分（日本時間）に別の Lambda（[usage-handler.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/usage-handler.ts)）が、前の日の回数の項目（`QUOTA#…`・`DAY#<前の日>`）を全部読み、**分布だけ** を残します（[usage.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/usage.ts) の `recordDailyUsage`）。
+
+| 残すもの | 意味 |
+|---|---|
+| `installs`・`calls` | 使った端末の数と、呼び出しの合計 |
+| `median`・`p90`・`max` | 1 台あたりの回数の真ん中・90% の値・いちばん多い値 |
+| `limit`・`atLimit` | その日の上限と、上限まで使った端末の数 |
+| `plus` | たっぷりプランの購入について、同じもの |
+
+どの端末が何回使ったかは残しません。回数の項目そのものは 7 日で消えますが、分布は 400 日残します（`USAGE_DAYS`）。去年の同じ季節と比べられるようにするためです。無料の上限の 30 回も、この分布（開発用の中継で、1 日の 90% の値が 29 回）から決めました。
+
 ## 設定を配備し直さずに変える: Parameter Store
 
-1 日の上限・月の予算・使うモデル（話し手・準備役・手がかり作りの 3 つ）は、コードではなく **Parameter Store**（AWS Systems Manager）に置いています（R-14）。
+1 日の上限（無料とたっぷりプランの 2 つ）・月の予算・使うモデル（話し手・準備役・手がかり作り・確かめる AI の 4 つ）・作り直しの最大の回数は、コードではなく **Parameter Store**（AWS Systems Manager）に置いています（R-14）。
 
 ```ts
 settings: async () => {
   if (settings && settings.until > Date.now()) return settings.value;
-  const out = await ssm.send(new GetParametersCommand({ Names: [limitParam, budgetParam, modelParam, agentModelParam, hintsModelParam] }));
+  const out = await ssm.send(new GetParametersCommand({ Names: [limitParam, plusLimitParam, budgetParam, modelParam, agentModelParam, hintsModelParam, reviewModelParam, reviewRoundsParam] }));
   // …
-  const read = readSettings(/* 読んだ値 */, defaults, emitMetric);
+  const read = readSettings({ dailyLimit: value(limitParam), plusLimit: value(plusLimitParam), /* … */ }, defaults, emitMetric);
   settings = { value: read, until: Date.now() + SETTINGS_SECONDS * 1000 };
   return read;
 },
@@ -235,7 +300,7 @@ const out = await bedrock.send(
     modelId: model.profile,
     system: [{ text: system }],
     messages: [{ role: 'user', content: [{ text: user }] }],
-    inferenceConfig: { maxTokens: MAX_OUTPUT_TOKENS },
+    inferenceConfig: { maxTokens },
   }),
 );
 ```
@@ -283,7 +348,7 @@ export function agentRequest(model: ModelChoice, call: AgentCall, maxTokens: num
 
 ```ts
 // Counts and sizes only: never the prompt, the reply or the install (API-AI-RELAY R-13).
-console.log(JSON.stringify({ event: 'generate', kind, model: model.id, stop: reply.stop, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens, ms: Date.now() - started }));
+console.log(JSON.stringify({ event: 'generate', kind, uncounted, model: model.id, stop: reply.stop, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens, ms: Date.now() - started }));
 ```
 
 「書かない」という決まりは、うっかり 1 行足しただけで破れます。そこでテストで守っています（[relay.test.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/test/relay.test.ts)）。
@@ -312,10 +377,10 @@ npx vitest run api/test/relay.test.ts
 
 ```
  Test Files  1 passed (1)
-      Tests  19 passed (19)
+      Tests  40 passed (40)
 ```
 
-テストの名前を眺めてみてください。セッション・回数・予算・設定・判定・日本の日付と、この章で見た守りが 1 つずつ並んでいます。
+テストの名前を眺めてみてください。セッション・回数・予算・設定・判定・日本の日付・たっぷりプラン・確かめる AI の回数と、この章で見た守りが 1 つずつ並んでいます。
 
 ### 2. 上限ちょうどのテストを読む
 
@@ -338,7 +403,7 @@ it('stops at the limit and starts again after midnight in Japan (V-03, V-04)', a
 
 ### 3. 条件を 1 文字変える
 
-[relay.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/relay.ts) の `generate` の中の、
+[relay.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/relay.ts) の `takeOne` の中の、
 
 ```ts
 ConditionExpression: 'attribute_not_exists(#n) OR #n < :limit',
@@ -349,7 +414,7 @@ ConditionExpression: 'attribute_not_exists(#n) OR #n < :limit',
 ```
  FAIL  api/test/relay.test.ts > generating > stops at the limit and starts again after midnight in Japan (V-03, V-04)
 AssertionError: expected 200 to be 429 // Object.is equality
-      Tests  1 failed | 18 passed (19)
+      Tests  1 failed | 39 passed (40)
 ```
 
 4 回目まで通ってしまいました。費用に直結する「1 回多い」を、テストが見つけています。

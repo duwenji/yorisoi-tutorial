@@ -103,7 +103,7 @@ export interface EnvConfig {
   rootPublicKey: string;
   /** Signing keys in KMS, one per period (ARCH-001 A-8: a new key every six months). */
   signingKeyIds: string[];
-  notify: { mode: 'log' } | { mode: 'ses'; from: string; configurationSet?: string };
+  notify: { mode: 'log' } | { mode: 'ses'; from: string };
   /**
    * By app id (`KNOWN_APPS` in packages/protocol; DES-011 N-4): the version (versionCode) that first
    * shows each app stage of material (API-001 C-21, DES-008 K-6): 0 no material, 1 text and
@@ -111,6 +111,11 @@ export interface EnvConfig {
    * then material needs a version no app has.
    */
   appStageVersions: Record<string, Record<number, number>>;
+  /** By app id: the first version (versionCode) that reads a collection over 2MB from a file … */
+  appLargeCollectionVersions: Record<string, number>;
+  /** By app id: the first version (versionCode) that reads a channel's `spots.skip` ids, cue `activities` … */
+  appControlsVersions: Record<string, number>;
+  // …
   cost: {
     waf: boolean;
     pointInTimeRecovery: boolean;
@@ -124,16 +129,20 @@ export interface EnvConfig {
 
 | 設定 | 開発用 | 本番用 |
 |---|---|---|
-| `providerName` | SanpoGuide チャンネル（開発） | SanpoGuide 公式チャンネル |
-| `notify` | `log`（メールは送らず記録だけ） | 今は `log`。送信のドメインができたら `ses` |
+| `providerName` | SanpoGuide チャンネル（開発） | Yorisoi 公式チャンネル |
+| `notify` | `log`（メールは送らず記録だけ） | `ses`（`noreply@yorisoi-guide.com` から送る） |
 | `cost.waf` | なし | あり |
 | `cost.pointInTimeRecovery` | なし | あり |
 | `cost.logRetentionDays` | 14 日 | 消さない |
-| `appStageVersions` | `{ sanpoguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 } }` | 同じ |
+| `appStageVersions` | `{ sanpoguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 }, cycleguide: { 0: 1, 1: 7, … }, tabiguide: { … } }` | 同じ |
+| `appLargeCollectionVersions` | `{ sanpoguide: 34, cycleguide: 33, tabiguide: 2 }` | 同じ |
+| `appControlsVersions` | 次に出す版（試すため） | 配った版 |
 
 `notify` の型に注目してください。`{ mode: 'log' } | { mode: 'ses'; from: string; … }` は、[7-1](../07-typescript/01-typescript-syntax.md) の **判別できるユニオン** です。`ses` にしたのに送り主（`from`）を書き忘れると、コンパイルエラーになります。インフラの設定も、型で守られています。
 
-`appStageVersions` は、アプリの ID ごとに、素材の段（[5-2](../05-station-format/02-package-format.md)）ごとに、どの版のアプリ（`versionCode`）から使えるかの表です。チャンネルを承認するとき、管理システムはこれを見て、リストの `minAppVersions`（アプリごと）を決めます（DES-011）。文字と画像（段 1）は `versionCode` 1 のアプリから。音声・映像（段 2・3）を出せるアプリはまだないので、`9999`（どのアプリも届かない版）にしてあります。新しいアプリを出したら、ここをプルリクエストで書き換えます。
+`appStageVersions` は、アプリの ID ごとに、素材の段（[5-2](../05-station-format/02-package-format.md)）ごとに、どの版のアプリ（`versionCode`）から使えるかの表です。チャンネルを承認するとき、管理システムはこれを見て、リストの `minAppVersions`（アプリごと）を決めます（DES-011）。文字と画像（段 1）は、散策ガイドと TabiGuide は `versionCode` 1 から、CycleGuide はきっかけの文字を読み上げられるようになった `versionCode` 7 から。音声・映像（段 2・3）を出せるアプリはまだないので、`9999`（どのアプリも届かない版）にしてあります。新しいアプリを出したら、ここをプルリクエストで書き換えます。
+
+`appLargeCollectionVersions`（2MB を超える素材集を読める版）と `appControlsVersions`（チャンネルの `spots.skip` やきっかけの `activities` を読める版）も、同じ考え方の表です。古いアプリが読めない項目を使ったチャンネルや素材集には、これらの版を `minAppVersions` に求めます。
 
 ### スタックとコンストラクト
 
@@ -279,7 +288,7 @@ it('runs one publisher at a time, daily, with alarms', () => {
   prod.hasResourceProperties('AWS::Lambda::Function', {
     Runtime: 'nodejs22.x',
     ReservedConcurrentExecutions: 1,
-    Environment: { Variables: Match.objectLike({ ROOT_PUBLIC_KEY: 'A'.repeat(43), PROVIDER_NAME: 'SanpoGuide 公式チャンネル' }) },
+    Environment: { Variables: Match.objectLike({ ROOT_PUBLIC_KEY: 'A'.repeat(43), PROVIDER_NAME: 'Yorisoi 公式チャンネル' }) },
   });
   prod.hasResourceProperties('AWS::Scheduler::Schedule', {
     ScheduleExpression: 'cron(0 18 * * ? *)',
@@ -317,11 +326,11 @@ npx vitest run infra
 ```
 
 ```
-      Tests  13 passed (13)
-   Duration  3.47s
+      Tests  56 passed (56)
+   Duration  10.88s
 ```
 
-テストの中で、開発用と本番用の両方のスタックを合成して確かめています。テストのファイルの冒頭を見ると、画面のビルド結果と機械審査の zip の **代わりの小さなファイル** を作って渡し、Lambda のまとめ（esbuild）も飛ばしています（`'aws:cdk:bundling-stacks': []`）。テストが見たいのは部品の設定で、まとめたコードではないからです。だから画面をビルドしていなくても、テストは数秒で終わります。
+テストの中で、開発用と本番用の両方のスタックを合成して確かめています。テストのファイルの冒頭を見ると、画面のビルド結果と機械審査の zip の **代わりの小さなファイル** を作って渡し、Lambda のまとめ（esbuild）も飛ばしています（`'aws:cdk:bundling-stacks': []`）。テストが見たいのは部品の設定で、まとめたコードではないからです。だから画面をビルドしていなくても、テストは 10 秒ほどで終わります。
 
 ### 2. 「同時に 1 つだけ」を壊す
 
@@ -336,7 +345,7 @@ reservedConcurrentExecutions: 1,
 
 ```
      × runs one publisher at a time, daily, with alarms
-      Tests  1 failed | 12 passed (13)
+      Tests  1 failed | 55 passed (56)
 ```
 
 公開の処理が同時に 2 つ動けるようになると、同じ `seq` のリストが 2 つできるおそれがあります（[6-4](../06-trust/04-two-tier-keys.md)）。それをテストが止めました。元に戻します。

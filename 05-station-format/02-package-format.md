@@ -63,12 +63,24 @@ resources/                   パッケージに入れる素材（任意。第三
   "format": 1,
   "id": "quiet",
   "version": 2,
-  "name": "しずかに",
-  "summary": "天気の急変・日の入り・施設など大事なお知らせと、開始・終了のあいさつだけ",
+  "name": {
+    "ja": "しずかに",
+    "en": "Quiet",
+    "zh-Hans": "安静",
+    "ko": "조용히"
+  },
+  "summary": {
+    "ja": "天気の急変・日の入り・施設など大事なお知らせと、開始・終了のあいさつだけ",
+    …
+  },
   "lang": "ja",
+  "langs": ["ja", "en", "zh-Hans", "ko"],
   "activities": ["walk"],
   "genres": ["general"],
-  "greeting": "ここからは静かに歩きます。大事なことだけお知らせしますね。",
+  "greeting": {
+    "ja": "ここからは静かに歩きます。大事なことだけお知らせしますね。",
+    …
+  },
   "talk": {
     "level": "quiet",
     "events": { "spot": false, "revisit": false, "milestone": false, "rest": false, "start": true, "finish": true, "preview": false, "chat": false, "song": false, "localEvent": false }
@@ -78,6 +90,8 @@ resources/                   パッケージに入れる素材（任意。第三
   "mood": { "tone": true, "sound": "auto" }
 }
 ```
+
+`name`・`summary`・`greeting` は、`langs` に並べた言語ごとに書きます（REQ-LANGUAGES）。言語は日本語・英語・中国語（簡体字）・韓国語の 4 つから選び、先頭は `lang` です。1 つの言語だけのチャンネルは、`"name": "しずかに"` のように文字列で書いてもかまいません。
 
 [StationManifest.kt](https://github.com/duwenji/yorisoi-platform/blob/main/core-format/src/main/kotlin/io/github/duwenji/yorisoi/core/format/StationManifest.kt) が、これを Kotlin のデータクラスで表しています。
 
@@ -95,6 +109,8 @@ data class StationManifest(
     val events: Set<TalkEventKind>,
     val prefer: List<SpotKind>,
     val skip: List<SpotKind>,
+    // `spots.skip` の中の OSM の個別のスポット（REQ-CHANNEL-CONTROLS）
+    val skipSpots: List<SpotRef> = emptyList(),
     val guideLength: GuideLength,
     val moodTone: Boolean,
     val sound: SoundChoice,
@@ -105,6 +121,11 @@ data class StationManifest(
     val requires: Set<Feature> = emptySet(),
     /** platform AGENT A-6: whether the preparer is used, and within what; [ChannelAgent.OFF] when left out. */
     val agent: ChannelAgent = ChannelAgent.OFF,
+    // …
+    /** The languages the channel offers (REQ-LANGUAGES F-16), [lang] first; `[lang]` when `langs` is left out. */
+    val langs: List<String> = listOf(lang),
+    /** [name], [summary] and [greeting] in each of [langs] (F-17); the plain fields are the [lang] ones. */
+    val names: Map<String, String> = mapOf(lang to name),
     // …
 )
 ```
@@ -118,7 +139,8 @@ data class StationManifest(
 | `guide.refs` | 運営の参考の文章（Wikipedia・自治体の一覧）を使うか、の真偽だけ（[4-3](../04-outside/03-ai.md)） |
 | `narrator.styles` | アプリ利用者が選べる語り手の型。`humor`・`scholar`・`gentle` の 3 つから（型の言い回しはプラットフォームの `common/styles/` にあり、チャンネルは書けない） |
 | `mood.sound` | `auto`・`rain`・`waves`… の 7 つだけ |
-| `spots.prefer`・`skip` | 決まった 27 種類のスポットの名前だけ |
+| `spots.prefer`・`skip` | 決まった 27 種類のスポットの名前だけ。`skip` には、話題にしない個別のスポットを OSM の ID（`{ "osm": "way/…", "name": "…" }`）で 50 個まで書ける |
+| `langs` | `ja`・`en`・`zh-Hans`・`ko` から 1〜4 個 |
 | `calendar.prefer`・`skip` | 決まった 10 種類の暦（`sekki`（二十四節気）・`kou`（七十二候）・`zassetsu`（雑節）・`holiday`（祝日）など）だけ |
 | `agent` | 準備役を使うか（`mode`）、調べてよい場面（`scenes`）、筋の型（`paths`）など。決まった語彙と数・長さの上限だけ（[4-6](../04-outside/06-agent.md)） |
 
@@ -157,7 +179,7 @@ enum class TalkLevel(override val json: String) : JsonValue { QUIET("quiet"), NO
 
 | 項目 | 書けるもの | 意味 |
 |---|---|---|
-| `activities` | `walk`・`cycle` から 1〜4 個（必須） | このチャンネルが合う過ごし方 |
+| `activities` | `walk`・`cycle`・`travel` から 1 個以上（必須） | このチャンネルが合う過ごし方 |
 | `genres` | `general`・`history`・`nature`・`food`・`shopping` から 0〜3 個 | 散策者が探すときの分類 |
 | `requires.features` | `slot:guide`・`present:card` など 0〜20 個 | これがないアプリでは成り立たない機能 |
 
@@ -187,7 +209,7 @@ fun reasons(manifest: StationManifest, app: AppProfile): List<String> = buildLis
 }
 ```
 
-SanpoGuide のプロファイル（`SanpoProfile`）は「散歩（`walk`）と、録音した音を流す見せ方（`present:play`・`present:ambient`）を除くすべての機能」です。だから `cycle` だけのチャンネルは、リストに載っていても SanpoGuide の一覧には出ません。同じ判定をリストの値（パッケージを取る前）にも行います（[6-5](../06-trust/05-verify-in-app.md)、API-CHANNEL-LIST P-19）。
+SanpoGuide のプロファイル（`SanpoProfile`）は「散歩（`walk`）と、録音した音を流す見せ方（`present:play`・`present:ambient`）を除くすべての機能」です。だから `cycle` だけのチャンネルは、リストに載っていても SanpoGuide の一覧には出ません。CycleGuide は `cycle`、TabiGuide は `travel` のチャンネルだけを使います。同じ判定をリストの値（パッケージを取る前）にも行います（[6-5](../06-trust/05-verify-in-app.md)、API-CHANNEL-LIST P-19）。
 
 組み込みの 6 つのチャンネルも、`activities: ["walk"]` と、それぞれのジャンルを書いています。
 
@@ -222,12 +244,12 @@ enum class Slot(val path: String, val maxChars: Int) {
 if (text.startsWith('﻿')) reject(RejectCode.FORBIDDEN_TEXT, "${slot.path}: byte order mark")
 if ('\r' in text) reject(RejectCode.FORBIDDEN_TEXT, "${slot.path}: CR line breaks")
 if ("{{" in text) reject(RejectCode.FORBIDDEN_TEXT, "${slot.path}: \"{{\"")
-URL_PATTERN.find(text)?.let { reject(RejectCode.FORBIDDEN_TEXT, "${slot.path}: URL \"${it.value}\"") }
+findUrl(text)?.let { reject(RejectCode.FORBIDDEN_TEXT, "${slot.path}: URL \"$it\"") }
 if (HEADING_PATTERN.containsMatchIn(text)) reject(RejectCode.FORBIDDEN_TEXT, "${slot.path}: heading")
 // … 文字数の上限、合計 4,000 字 …
 ```
 
-`URL_PATTERN`・`HEADING_PATTERN` や、UTF-8 として読む `decodeUtf8` は、[Checks.kt](https://github.com/duwenji/yorisoi-platform/blob/main/core-format/src/main/kotlin/io/github/duwenji/yorisoi/core/format/Checks.kt) にまとめてあります。素材の文章や素材集（下で見ます）の確認でも同じ決まりを使うので、チャンネル専用の `StationValidator` から外に出しました。
+URL を探す `findUrl`・見出しの `HEADING_PATTERN` や、UTF-8 として読む `decodeUtf8` は、[Checks.kt](https://github.com/duwenji/yorisoi-platform/blob/main/core-format/src/main/kotlin/io/github/duwenji/yorisoi/core/format/Checks.kt) にまとめてあります。素材の文章や素材集（下で見ます）の確認でも同じ決まりを使うので、チャンネル専用の `StationValidator` から外に出しました。
 
 | 禁止 | 理由 |
 |---|---|
@@ -237,7 +259,7 @@ if (HEADING_PATTERN.containsMatchIn(text)) reject(RejectCode.FORBIDDEN_TEXT, "${
 | 文字数（各 300〜1,000 字、合計 4,000 字） | AI の料金を抑える |
 | BOM・CR | 中身のバイト列を決まった形にする（署名・ハッシュがぶれない） |
 
-文字数は `codePointCount` で数えています（コメント: "one per code point, so emoji and rare kanji count once"）。Kotlin（Java）の `String.length` は、絵文字や一部の漢字を 2 と数えてしまうからです。人が数える字数に合わせています。
+文字数は `charCount()`（中身は `codePointCount`）で数えています（コメント: "one per code point, so emoji and rare kanji count once"）。Kotlin（Java）の `String.length` は、絵文字や一部の漢字を 2 と数えてしまうからです。人が数える字数に合わせています。
 
 ## 素材・きっかけ・見せ方（第三者のチャンネル）
 
@@ -270,17 +292,17 @@ if (HEADING_PATTERN.containsMatchIn(text)) reject(RejectCode.FORBIDDEN_TEXT, "${
 
 ### アプリの段階に合わせて確かめる
 
-アプリは、素材の種類を段階的に増やしています（API-CHANNEL-PACKAGE M-1）。今のアプリ（`versionCode` 1）は第 1 段で、文字と画像だけを出せます。音声は第 2 段、映像は第 3 段です。`StationValidator.check` は、呼ぶ側が出せる段（`mediaStage`）を受け取ります。
+アプリは、素材の種類を段階的に増やしています（API-CHANNEL-PACKAGE M-1）。今のアプリは第 1 段で、文字と画像だけを出せます。音声は第 2 段、映像は第 3 段です。`StationValidator.check` は、呼ぶ側が出せる段（`mediaStage`）を受け取ります。
 
 ```kotlin
 /** The material (手順 8・9・10). Without any stage, a channel that has some can't be shown and isn't read. */
-private fun readMedia(json: JSONObject, files: StationFiles, paths: List<String>, mediaStage: Int, lenient: Boolean): StationMedia {
+private fun readMedia(json: JSONObject, files: StationFiles, paths: List<String>, mediaStage: Int, lenient: Boolean, langs: List<String>): StationMedia {
     if (mediaStage <= 0) {
         MEDIA_FIELDS.firstOrNull { json.optList(it).isNotEmpty() }?.let { reject(RejectCode.UNSUPPORTED_RESOURCE, "$it are not supported yet") }
         // …
-        return StationMedia.NONE
+        return StationMedia.NONE.copy(shorthandsOff = CueReader.readShorthands(json, lenient))
     }
-    val resources = ResourceReader.read(json, files, inCollection = false)
+    val resources = ResourceReader.read(json, files, inCollection = false, langs = langs)
     // …
     val media = CueReader.read(json, resources, lenient)
     // Collections are known only from the list, so what they bring is counted when they are (API-MATERIALS 手順 3・4).
@@ -291,7 +313,7 @@ private fun readMedia(json: JSONObject, files: StationFiles, paths: List<String>
 ```
 
 - 引数の `lenient` は、[どのアプリで使えるチャンネルか](#どのアプリで使えるチャンネルか) の 2 段の確かめ方で、アプリとして読む（`Strictness.APP`）ときに真になる（`val lenient = strictness == Strictness.APP`）。アプリが知らない新しいきっかけ・見せ方を、拒まずに飛ばすため。管理システムの審査（`Strictness.REVIEW`）では、知らない値を拒む（G-3）
-- アプリは `ChannelSync.MEDIA_STAGE`（今は 1）を渡す。音声を使うチャンネルは `unsupported_resource` で取り込まない
+- アプリは kit-channel の `ChannelSync.MEDIA_STAGE`（今は 1）を渡す。音声を使うチャンネルは `unsupported_resource` で取り込まない
 - 管理システムの機械審査は `StationValidator.ALL_STAGES`（3）を渡し、すべてを確かめる（[8-8](../08-aws/08-kotlin-lambda.md)）。どの版のアプリから使えるかは、リストの `minAppVersions`（アプリごと）で伝える
 - 素材集の中身は、パッケージだけでは分からない（リストに載った素材集を取ってきて初めて分かる）。そのため、素材集が持ち込む素材の段は、取り込むときに別に数える（`CollectionReferences`）
 
@@ -332,7 +354,7 @@ API-CHANNEL-PACKAGE は、確かめる順番も決めています。アプリと
 
 | 順 | 確かめること | 失敗したら | 場所 |
 |---|---|---|---|
-| 1 | 大きさ（2MB 以内）と SHA-256（リストの値） | `hash_mismatch` | アプリの `ChannelSync.download`（[6-5](../06-trust/05-verify-in-app.md)） |
+| 1 | 大きさ（2MB 以内）と SHA-256（リストの値） | `hash_mismatch` | アプリ（kit-channel）の `ChannelSync.download`（[6-5](../06-trust/05-verify-in-app.md)） |
 | 2 | ZIP を安全に展開できるか | `bad_archive` | `PackageArchive.open` |
 | 3 | 許可されたファイルだけか | `unexpected_file` | `StationValidator` |
 | 4 | チャンネル提供者の署名、アカウントID、`files` の一致（第三者のみ） | `bad_signature`・`publisher_mismatch` | `verifyPackageSignature`（素材集と共通） |
@@ -441,7 +463,7 @@ ZIP の中に書かれた「展開後の大きさ」は信用せず（いくら�
 
 ### 1. 練習用のテストを置いて流す
 
-[scripts/MyChannelPracticeTest.kt](scripts/MyChannelPracticeTest.kt) をコピーして流します。確認（コアの `StationValidator`）とプロンプトの組み立て（プロンプト・パックの `StationPrompts`）の両方を使うので、プロンプト・パックのテストに置きます。コアは、プロンプト・パックから `api` で見えます（[5-1](01-jvm-library.md)）。`activities`・`genres` を書いているので、それらも確かめられます。
+[scripts/MyChannelPracticeTest.kt](scripts/MyChannelPracticeTest.kt) をコピーして流します。確認（コアの `StationValidator`）とプロンプトの組み立て（プロンプト・パックの `Prompts.guideSystemVars` と、空いたスロットを「標準」で埋める kit-channel の `Station.slots`）の両方を使うので、プロンプト・パックのテストに置きます。コアと kit-channel は、プロンプト・パックから `api` で見えます（[5-1](01-jvm-library.md)）。`activities`・`genres` を書いているので、それらも確かめられます。
 
 ```sh
 cd /c/Dev/apps/yorisoi-sanpoguide
@@ -488,17 +510,25 @@ private val persona = "あなたは、町の古い喫茶店を何十年も見て
 2 つ目のテストは、組み立てたシステムプロンプトを表示（`println`）しています。テストのレポート（`prompts/build/reports/tests/test/index.html`）を開き、`MyChannelPracticeTest` の「Standard output」を見てください。
 
 ```
+# 目的
+- 話の空白をつくらず、アプリ利用者にとって楽しい旅になるように話す
+…
+
 # 役割
 あなたは、町の古い喫茶店を何十年も見てきた、穏やかな常連客です。
 
 # 話し方
 - 利用者はイヤホンで音声として聞きながら歩いている。…
-- 100〜150字程度、1〜2段落にまとめる
+…
+- 解説の本文は100〜150字程度、1〜2段落にまとめる（下の「続き」は含めない）。…
+
+# 続き
+…
 
 # 内容
 - そのスポットの由来や歴史、見どころ、…
 
-# 事実の扱い
+# 事実と環境
 …
 
 # 守ること
@@ -510,7 +540,7 @@ private val persona = "あなたは、町の古い喫茶店を何十年も見て
 - 「役割」は自分のスロット
 - 「100〜150字程度」は `guide.length` の `short`
 - 「内容」は、自分で書かなかった `guide/focus` の代わりに「標準」チャンネルの文章
-- 「守ること」は、アプリが必ず付け加える部分
+- 「目的」「話し方」「続き」「事実と環境」「守ること」は、アプリが必ず付け加える部分
 
 これが、アプリが AI に送るシステムプロンプトそのものです。運営の担当者も、審査のときに同じものを見ます。
 
