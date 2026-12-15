@@ -56,8 +56,8 @@ const { access_token, expires_in } = await res.json();
 
 | 場所 | 見どころ | 章 |
 |---|---|---|
-| SanpoGuide・CycleGuide の [tools/play.mjs](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/tools/play.mjs) の `accessToken` | Play の操作のために名乗る（`androidpublisher` の範囲） | [10-4](../10-play/04-api.md) |
-| yorisoi-console の [api/src/relay/integrity.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/integrity.ts) の `PlayIntegrity.accessToken` | 中継が Play Integrity の判定を読み解くために名乗る（`playintegrity` の範囲）。トークンを期限の 1 分前まで使い回す | [8-9](../08-aws/09-ai-relay.md)、[10-5](../10-play/05-integrity.md) |
+| SanpoGuide・CycleGuide・TabiGuide の [tools/play.mjs](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/tools/play.mjs) の `accessToken` | Play の操作のために名乗る（`androidpublisher` の範囲） | [10-4](../10-play/04-api.md) |
+| yorisoi-console の [api/src/relay/google.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/google.ts) の `GoogleAuth` | 中継が Google に名乗る。範囲ごとに 1 つ作り、トークンを期限の 1 分前まで使い回す。Play Integrity の判定を読み解く（[integrity.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/integrity.ts)、`playintegrity` の範囲）のと、たっぷりプランの購入を確かめる（[play-billing.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/play-billing.ts)、`androidpublisher` の範囲）のに使う | [8-9](../08-aws/09-ai-relay.md)、[10-5](../10-play/05-integrity.md) |
 
 ## よくある間違い
 

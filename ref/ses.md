@@ -66,10 +66,11 @@ fn.addToRolePolicy(new iam.PolicyStatement({
 
 | 場所 | 見どころ | 章 |
 |---|---|---|
-| [infra/lib/config.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/config.ts) の `notify` | `log`（記録だけ）か `ses`（送る）か。送る準備（ドメイン ARCH-001 未決事項 No.1・サンドボックスの解除 T-3）ができるまでは `log` | [8-7](../08-aws/07-sqs-ses-kms.md) |
+| [infra/lib/config.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/config.ts) の `notify` | `log`（記録だけ）か `ses`（送る）か。本番は送り主のドメインを確かめ、サンドボックスを出たので `ses`。ドメインのない開発用は `log` | [8-7](../08-aws/07-sqs-ses-kms.md) |
 | [api/src/notify/handler.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/notify/handler.ts) の `send` | `log` のときは、件名と本文の長さだけを記録。宛先と本文は書かない | [8-7](../08-aws/07-sqs-ses-kms.md) |
 | 同 `emailOf` | 送り先は持たず、送るたびに Cognito から確認済みのアドレスを引く | [8-7](../08-aws/07-sqs-ses-kms.md) |
-| [infra/lib/console-app.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/console-app.ts) | `ses` のときだけ、送り主のドメインに絞った `ses:SendEmail` を許す | [8-7](../08-aws/07-sqs-ses-kms.md) |
+| [infra/lib/console-app.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/console-app.ts) | `ses` のときだけ、送り主のドメインと設定セットに絞った `ses:SendEmail` を許す。設定セットが、はね返りと苦情を EventBridge に流す | [8-7](../08-aws/07-sqs-ses-kms.md) |
+| [api/src/notify/feedback.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/notify/feedback.ts) の `recordFeedback` | はね返り・苦情を、送るときに付けたタグ（`publisher`・`notice`・`event`）で、宛先を見ずに操作の記録に残す | [8-7](../08-aws/07-sqs-ses-kms.md) |
 | [infra/lib/mail-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/mail-stack.ts) | 本番のドメインの ID（DKIM・MAIL FROM）・SPF・DMARC・MX、`contact@`・`alerts@` だけを受けるルール、S3 と転送の Lambda、SMTP の IAM ユーザー | [8-7](../08-aws/07-sqs-ses-kms.md) |
 | [api/src/mail/forward.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/mail/forward.ts) の `rewrite` | 転送するとき、差出人を受けたアドレスに変え、元の相手を `Reply-To` に入れる | [8-7](../08-aws/07-sqs-ses-kms.md) |
 

@@ -62,7 +62,7 @@ aws ecs run-task --launch-type FARGATE --cluster <クラスター> --task-defini
 
 | 場所 | 見どころ | 章 |
 |---|---|---|
-| [infra/lib/tiles-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/tiles-stack.ts) | 4 vCPU・16GB・ディスク 40GB のタスク、x86-64 のイメージ、自分の配信だけ無効化してよい権限 | [8-10](../08-aws/10-spot-tiles.md) |
+| [infra/lib/tiles-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/tiles-stack.ts) | 本番は 4 vCPU・16GB、関東だけの開発用は 2 vCPU・8GB、ディスクはどちらも 40GB のタスク、x86-64 のイメージ、自分の配信だけ無効化してよい権限 | [8-10](../08-aws/10-spot-tiles.md) |
 | [tiles/Dockerfile](https://github.com/duwenji/yorisoi-console/blob/main/tiles/Dockerfile)・[build.sh](https://github.com/duwenji/yorisoi-console/blob/main/tiles/build.sh) | `osmium` と Python の入ったイメージ、段階ごとに JSON の行をログに出す | [8-10](../08-aws/10-spot-tiles.md) |
 
 ## よくある間違い

@@ -69,7 +69,7 @@ console.log(JSON.stringify({
 | [infra/lib/console-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/console-stack.ts) | 公開の失敗と、2 日公開がないこと（`BREACHING`）の警報 | [8-3](../08-aws/03-lambda-apigw.md)・[8-11](../08-aws/11-watch-and-cost.md) |
 | [infra/lib/console-app.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/console-app.ts) の `NoticesNotSent` | デッドレターキューにたまったら鳴る | [8-7](../08-aws/07-sqs-ses-kms.md) |
 | [infra/lib/relay-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/relay-stack.ts)・[api/src/relay/aws.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/aws.ts) の `emitMetric` | EMF で自分の数字を出し、予算・停止・設定・上流の失敗に警報 | [8-9](../08-aws/09-ai-relay.md)・[8-11](../08-aws/11-watch-and-cost.md) |
-| [infra/lib/tiles-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/tiles-stack.ts) | 警報ではなく EventBridge のルールから SNS へ | [8-10](../08-aws/10-spot-tiles.md) |
+| [infra/lib/tiles-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/tiles-stack.ts) | バッチの失敗は、警報ではなく EventBridge のルールから SNS へ。毎時の季節の観測は、3 時間続けて失敗したら警報 | [8-10](../08-aws/10-spot-tiles.md) |
 
 ## よくある間違い
 

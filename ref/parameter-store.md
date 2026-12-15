@@ -63,7 +63,7 @@ aws ssm put-parameter --name /my-app/dev/daily-limit --value 50 --overwrite
 
 | 場所 | 見どころ | 章 |
 |---|---|---|
-| [infra/lib/relay-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/relay-stack.ts) | 運営の AI の 1 日の上限・月の予算・モデルの 3 つ。手で変えた値は、配備し直しても戻らない | [8-9](../08-aws/09-ai-relay.md) |
+| [infra/lib/relay-stack.ts](https://github.com/duwenji/yorisoi-console/blob/main/infra/lib/relay-stack.ts) | 運営の AI の 1 日の上限（無料・たっぷりプラン）・月の予算・用途ごとのモデル（話し手・準備役・手がかり作り・確かめる AI）・作り直しの最大の回数。手で変えた値は、配備し直しても戻らない | [8-9](../08-aws/09-ai-relay.md) |
 | [api/src/relay/aws.ts](https://github.com/duwenji/yorisoi-console/blob/main/api/src/relay/aws.ts) の `settings`・`readSettings` | 5 分覚えておく。おかしな値は既定の値で動き、警報で知らせる | [8-9](../08-aws/09-ai-relay.md) |
 
 ## よくある間違い
