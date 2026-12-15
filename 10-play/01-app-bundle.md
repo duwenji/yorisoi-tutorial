@@ -9,7 +9,7 @@
 - Google Play に上げるファイル（AAB）が、APK とどう違うのか
 - 2 つの鍵（アップロード鍵とアプリ署名鍵）と、Play App Signing が守るもの
 - `versionCode` がなぜ戻せないのか
-- 散策ガイドと CycleGuide が、AAB を作って Play に上げるまで
+- 3 つのアプリ（散策ガイド・CycleGuide・TabiGuide）が、AAB を作って Play に上げるまで
 
 ## 第 10 部について
 
@@ -78,8 +78,8 @@ AAB は「APK の材料」です。端末ごとに要るもの（CPU の種類�
 ```kotlin
 defaultConfig {
     // …
-    versionCode = 9
-    versionName = "1.5.2"
+    versionCode = 37
+    versionName = "1.30.0"
 }
 ```
 
@@ -87,7 +87,7 @@ defaultConfig {
 - Play は、**一度上げた `versionCode` の AAB を二度と受け付けない**。中身を直して同じ番号で上げ直すことはできない
 - 不具合の版を出してしまったら、前の版のコードで `versionCode` だけを増やした版を作って出し直す（[release.md の「不具合の版を出してしまったとき」](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/docs/operations/release.md#不具合の版を出してしまったとき)）
 
-`versionName`（`1.5.2`）は人に見せるための文字で、比べるのには使われません。散策ガイドは、Play のリリース名を `versionName` だけにしています（[10-2](02-tracks.md)）。
+`versionName`（`1.30.0`）は人に見せるための文字で、比べるのには使われません。散策ガイドは、Play のリリース名を `versionName` だけにしています（[10-2](02-tracks.md)）。
 
 `versionCode` には、もう 1 つ役目があります。管理システムは、アプリが対応した機能（素材の段など）を `versionCode` で見分けます（[5-4](../05-station-format/04-materials-cues.md)）。版を出すときは、管理システムの側の数字との関係も考えます。
 
@@ -103,7 +103,7 @@ defaultConfig {
 
 上げる前に、リリース版をエミュレータか実機で必ず確かめます。デバッグ版と違い、リリース版は最適化や署名の設定が違い、デバッグ版では出なかった不具合が出ることがあります。散策ガイドは、起動・位置の許可・散策の開始と終了（通知・画面を閉じたときの案内）・チャンネルの切り替え・設定の保存・記録を確かめる、と決めています（[release.md の「版を出すとき」](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/docs/operations/release.md#版を出すとき)）。
 
-CycleGuide も同じ流れで、同じ形の AAB を作ります（[yorisoi-cycleguide の docs/release.md](https://github.com/duwenji/yorisoi-cycleguide/blob/main/docs/operations/release.md)）。
+CycleGuide と TabiGuide も同じ流れで、同じ形の AAB を作ります（[yorisoi-cycleguide の docs/release.md](https://github.com/duwenji/yorisoi-cycleguide/blob/main/docs/operations/release.md)、[yorisoi-tabiguide の docs/release.md](https://github.com/duwenji/yorisoi-tabiguide/blob/main/docs/operations/release.md)）。
 
 ## ハンズオン: AAB を作って、中を見る
 

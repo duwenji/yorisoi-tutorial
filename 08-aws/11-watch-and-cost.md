@@ -83,7 +83,7 @@ Fargate のタスクは長く動いて 1 回で終わるので、5 分ごとの�
 
 | 出どころ | 向いているもの | このリポジトリでは |
 |---|---|---|
-| AWS が出す数字 | 回数・時間・たまった数 | 管理システムの 3 つの警報 |
+| AWS が出す数字 | 回数・時間・たまった数 | 管理システムの 3 つの警報、季節の観測の警報 |
 | 自分で出す数字（EMF） | 仕事の中身でしかわからないこと | 中継の 4 つの警報 |
 | 出来事（EventBridge） | 1 回ごとに終わる仕事の結果 | タイルのバッチの失敗 |
 
@@ -256,15 +256,19 @@ EOF
   ルール IAM was changed outside a CDK deployment (ARCH-001 A-26)
 == YorisoiAiRelay-dev
   ログ   RelayLogs019433A2 14
+  ログ   DailyUsageLogsC2BA9B64 30
   宛先   email
   警報   The month’s spend on the operator’s AI passed 80% of the budget (API-A
   警報   The operator’s AI is paused: the month’s budget is used up (API-AI-REL
-  警報   A relay parameter is not valid; the relay uses 30 calls, the default b
+  警報   A relay parameter is not valid; the relay uses the default: 30 calls (
   警報   Bedrock failed 10 times in 5 minutes
 == YorisoiSpotTiles-dev
   ログ   BatchLogsA0B94732 30
+  ログ   LedgerLogsB02557A0 30
   宛先   email
   ルール The spot tiles batch stopped with an error; the previous tiles stay
+  ログ   SeasonObsLogs16DAF736 30
+  警報   The season's observations failed three hours in a row; the apps keep t
 == YorisoiConsole-dev
   ログ   PublishFunctionLogs8A6D69AD 14
   警報   The channel list could not be published

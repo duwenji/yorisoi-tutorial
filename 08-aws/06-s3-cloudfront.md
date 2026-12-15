@@ -285,10 +285,18 @@ const headers = new cloudfront.ResponseHeadersPolicy(this, 'ConsoleHeaders', {
 ### 画面の設定は、配備のときに書く
 
 ```ts
-new s3deploy.BucketDeployment(this, 'DeployWeb', {
+const pages = ['index.html', 'config.json'];
+const webAssets = new s3deploy.BucketDeployment(this, 'DeployWeb', {
+  destinationBucket: webBucket,
+  sources: [s3deploy.Source.asset(props.webDist, { exclude: pages })],
+  exclude: pages,
+  cacheControl: [s3deploy.CacheControl.fromString('public, max-age=31536000, immutable')],
+  prune: true,
+});
+const webPages = new s3deploy.BucketDeployment(this, 'DeployWebPages', {
   destinationBucket: webBucket,
   sources: [
-    s3deploy.Source.asset(props.webDist),
+    s3deploy.Source.asset(props.webDist, { exclude: ['*', '!index.html'] }),
     // Read by the SPA at start-up, so one build serves every environment.
     s3deploy.Source.jsonData('config.json', {
       authority: issuer,
@@ -297,13 +305,25 @@ new s3deploy.BucketDeployment(this, 'DeployWeb', {
       environment: config.name,
     }),
   ],
+  cacheControl: [s3deploy.CacheControl.noCache()],
+  prune: false,
   distribution: consoleDistribution,
-  distributionPaths: ['/index.html', '/config.json'],
-  prune: true,
+  distributionPaths: ['/*'],
 });
+// The page after the files it names.
+webPages.node.addDependency(webAssets);
 ```
 
 配備のときに、画面のビルド結果（`web/dist`）と、`config.json`（ログインのための Cognito の値など）を画面用のバケットに置きます。画面は起動したときに `config.json` を読みます。こうすると、**1 回のビルドで、開発用にも本番用にも使える**（ビルドに環境ごとの値を埋め込まない）ようになります。
+
+置き方を 2 回に分けているのは、ブラウザのキャッシュのためです。
+
+| 置くもの | `Cache-Control` | 理由 |
+|---|---|---|
+| JavaScript・CSS など（`DeployWeb`） | 1 年残してよい（`immutable`） | ファイル名に中身のハッシュが入っているので、中身が変われば名前も変わる |
+| `index.html`・`config.json`（`DeployWebPages`） | 毎回たずねる（`no-cache`） | 名前が変わらないので、残すと古いページが、前の配備で消した JavaScript を指したままになる |
+
+`index.html` を残してよいことにすると、配備のあとに古いページが消えたファイルを読もうとして、キャッシュを消すまで画面が真っ白になります。ページは、指しているファイルを置いたあとに置きます（`addDependency`）。
 
 ## ハンズオン
 

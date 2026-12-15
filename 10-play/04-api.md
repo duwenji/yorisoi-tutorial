@@ -26,7 +26,7 @@
 
 いちばんの利点は、**文書が正本になる** ことです。説明文は [play-console.md](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/docs/operations/play-console.md) のコードブロックから、スクリーンショットは `store/screenshots/` から読んで送ります。画面に直接書き込まないので、「文書とストアの説明が違う」が起きません（[10-3](03-console.md)）。
 
-CycleGuide も、アプリの名前だけを変えた同じ `play.mjs` を使っています。
+CycleGuide と TabiGuide も、アプリの名前だけを変えた同じ `play.mjs` を使っています。
 
 ## サービス アカウント
 

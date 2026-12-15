@@ -123,14 +123,15 @@ URL を渡すと、アプリと同じように検出の文書・リスト・パ�
 
 食い違いを防ぐいちばん確かな方法は、**同じコードを使う** ことです。
 
-チャンネルのパッケージの確認（API-CHANNEL-PACKAGE）では、実際にそうしています。アプリのコア（`core-format`）とプロンプト・パック（散策ガイドと CycleGuide のもの）を GitHub Packages にライブラリとして公開し、管理システムの機械審査（`validator`、Kotlin の Lambda）がそれを使います。
+チャンネルのパッケージの確認（API-CHANNEL-PACKAGE）では、実際にそうしています。アプリのコア（`core-format`）とプロンプト・パック（散策ガイド・CycleGuide・TabiGuide のもの）を GitHub Packages にライブラリとして公開し、管理システムの機械審査（`validator`、Kotlin の Lambda）がそれを使います。
 
 ```kotlin
 // yorisoi-console/validator/build.gradle.kts
 dependencies {
-    implementation("io.github.duwenji.yorisoi:core-format:2.15.0")
-    implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:4.2.0")
-    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.1.0")
+    implementation("io.github.duwenji.yorisoi:core-format:2.105.1")
+    implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:6.0.1")
+    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.23.0")
+    implementation("io.github.duwenji.yorisoi.tabiguide:prompts:0.1.2")
     // core-format leaves org.json to its users (Android ships one).
     implementation("org.json:json:20240303")
     // …

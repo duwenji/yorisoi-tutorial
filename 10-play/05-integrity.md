@@ -95,7 +95,7 @@ export function checkVerdict(payload: IntegrityPayload, expect: { packageName: s
 
 | 確かめること | 判定の項目 | 外れる例 |
 |---|---|---|
-| 散策ガイド（か CycleGuide）のための判定か | `requestPackageName` | ほかのアプリの判定 |
+| 中継を使うアプリ（散策ガイド・CycleGuide・TabiGuide）のための判定か | `requestPackageName` | ほかのアプリの判定 |
 | この 1 回の要求のための判定か | `requestHash` | ほかのセッションの判定の使い回し |
 | 新しい判定か（前後 5 分） | `timestampMillis` | 古い判定の使い回し |
 | Play が知っている、そのままのアプリか | `appRecognitionVerdict` が `PLAY_RECOGNIZED` | 書き換えたアプリ、Play 以外から入れたアプリ |

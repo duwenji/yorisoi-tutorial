@@ -324,7 +324,7 @@ npx vitest run web
      × refuse a key file whose public key was swapped 223ms
  FAIL  web/test/publisher-crypto.test.ts > publisher keys in the browser > refuse a key file whose public key was swapped
 AssertionError: promise resolved "{ …(3) }" instead of rejecting
-      Tests  1 failed | 10 passed (11)
+      Tests  1 failed | 43 passed (44)
 ```
 
 公開鍵の欄を別の鍵のものに書き換えたファイルを、開けてしまうようになりました。こうしたファイルで署名すると、ファイルに書いてあるアカウントID と、実際に署名した鍵が食い違います。確かめたら `git checkout web/src/publisher-crypto.ts` で元に戻し、`git status` が空になったことを確かめます。

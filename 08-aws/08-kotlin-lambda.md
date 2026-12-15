@@ -18,7 +18,7 @@
 
 ```mermaid
 flowchart LR
-    SG["yorisoi-platform・yorisoi-sanpoguide<br/>core-format・prompts（Kotlin）"] -->|"GitHub Packages<br/>io.github.duwenji.yorisoi:core-format:1.0.0<br/>io.github.duwenji.yorisoi.sanpoguide:prompts:1.0.0"| V["validator<br/>機械審査の Lambda（Kotlin）"]
+    SG["yorisoi-platform・3 つのアプリ<br/>core-format・prompts（Kotlin）"] -->|"GitHub Packages<br/>io.github.duwenji.yorisoi:core-format:2.105.1<br/>io.github.duwenji.yorisoi.sanpoguide:prompts:6.0.1 ほか"| V["validator<br/>機械審査の Lambda（Kotlin）"]
     SG -->|"project(...)"| APP["アプリ"]
 ```
 
@@ -72,12 +72,19 @@ sequenceDiagram
  * icon. Pure: the Lambda reads and writes, this decides.
  */
 object MachineReview {
-    const val VALIDATOR = "core-format 1.0.0, prompts 1.0.0"
+    const val VALIDATOR = "core-format 2.105.1, sanpoguide prompts 6.0.1, cycleguide prompts 0.23.0, tabiguide prompts 0.1.2"
     // …
-    fun review(upload: Upload, zip: ByteArray, icon: ByteArray, catalog: Catalog = Catalog.NONE): Outcome {
+    fun review(
+        upload: Upload,
+        zip: ByteArray,
+        icon: ByteArray,
+        catalog: Catalog = Catalog.NONE,
+        verifier: Ed25519Verifier = JcaEd25519,
+        exclusion: ExclusionList? = null,
+    ): Outcome {
         // …
             // Every stage: the console checks it all, and the app version a channel needs is minAppVersions' job (J-1).
-            when (val result = StationValidator.checkArchive(zip, listedAs = null, verifier = JcaEd25519, mediaStage = StationValidator.ALL_STAGES)) {
+            when (val result = StationValidator.checkArchive(zip, listedAs = null, verifier = verifier, mediaStage = StationValidator.ALL_STAGES)) {
                 is StationCheck.Rejected -> findings += Finding(result.code.json, result.detail)
                 is StationCheck.Ok -> {
                     val manifest = result.station.manifest
@@ -89,6 +96,8 @@ object MachineReview {
                     upload.latestApprovedVersion?.let { latest ->
                         if (manifest.version <= latest) findings += Finding("version_not_newer", /* … */)
                     }
+                    findings += excludedSources(manifest.agent.sources.map { it.urls }, exclusion)
+                    warnings = manifest.agentWarnings().map { Finding(AGENT_UNUSED, it) }
                     val resolved = resolveCollections(upload, result, catalog)
                     // …
                 }
@@ -100,13 +109,14 @@ object MachineReview {
 }
 ```
 
-- **アプリと同じ確認**: `StationValidator.checkArchive`（[5-2](../05-station-format/02-package-format.md)）。署名の確認には、Java 標準の `JcaEd25519` を渡す（アプリは Tink。[6-5](../06-trust/05-verify-in-app.md) の差し替え口）
+- **アプリと同じ確認**: `StationValidator.checkArchive`（[5-2](../05-station-format/02-package-format.md)）。署名の確認には、既定で Java 標準の `JcaEd25519` を使う（アプリは Tink。[6-5](../06-trust/05-verify-in-app.md) の差し替え口）。画面で作っている途中の下書きの確認だけは、どの署名でも通す確かめ方を渡す
 - **素材はすべての段階で確かめる**: `mediaStage = StationValidator.ALL_STAGES`。今のアプリが出せるのは文字と画像（第 1 段）までですが、管理システムは音声・映像も含めて形を確かめます。どの版のアプリで使えるかは、リストの `minAppVersions` で決めます
-- **使う素材集を、今のリストと照らす**: `resolveCollections`。チャンネルが宣言した素材集が公開中か（`catalog`）、このチャンネル提供者に使う許しがあるか（素材集の `grants`）を確かめる
+- **使う素材集を、今のリストと照らす**: `resolveCollections`。チャンネルが宣言した素材集が公開中か（`catalog`）、このチャンネル提供者に使う許しがあるか（素材集の `grants`）、`spots.skip` で外したスポットの素材を使っていないかを確かめる
+- **準備役の出どころ**: チャンネルの `agent.sources` に、運営の除外リスト（`exclusion`）に載ったページがあれば不合格。何もしない設定（使わない場面など）は、不合格にせず **警告**（`warnings`）として返す
 - **管理システムだけが知っていること**: どのチャンネルへの申請か、どのチャンネル提供者か、前に承認した版はいくつか。アプリはリストを見て確かめるが、申請の時点では管理システムが確かめる
 - **アイコン**: PNG で、256×256 以下、100KB 以下か。PNG の先頭の決まったバイト（シグネチャ）と、`IHDR` の幅と高さを読んで確かめる
 
-結果は sealed（`Outcome.Passed`・`Outcome.Failed`、[1-1](../01-kotlin-android/01-kotlin-syntax.md)）で返します。問題が複数あれば、すべてを並べて返します（チャンネル提供者が 1 つ直すたびに出し直さなくて済むように）。
+結果は sealed（`Outcome.Passed`・`Outcome.Failed`、[1-1](../01-kotlin-android/01-kotlin-syntax.md)）で返します。問題が複数あれば、すべてを並べて返します（チャンネル提供者が 1 つ直すたびに出し直さなくて済むように）。警告はどちらの結果にも付きます。
 
 コメントの「Pure: the Lambda reads and writes, this decides.」（純粋な関数。読み書きは Lambda が、判断はこれが）が要点です。[2-3](../02-compose/03-manual-di.md)・[3-4](../03-walk/04-maybe-talk.md) で見た「判断を、外の世界に依存しない小さな部品に分ける」作りが、ここでも使われています。だから、AWS なしでテストできます。
 
@@ -124,6 +134,8 @@ class Handler(
     private val publicBucket: String = env("PUBLIC_BUCKET"),
     private val fetcher: ExternalFetcher = HttpsFetcher(),
     private val clock: () -> Instant = Instant::now,
+    /** Where the operator's exclusion list is delivered (AGENT A-25); without it, `agent.sources` aren't checked against it (A-9). */
+    private val tilesBucket: String? = System.getenv("TILES_BUCKET"),
 ) : RequestHandler<S3Event, String> {
 
     override fun handleRequest(event: S3Event, context: Context?): String {
@@ -182,8 +194,14 @@ intakeBucket.addEventNotification(s3.EventType.OBJECT_CREATED, new s3n.LambdaDes
 
 ```kotlin
 dependencies {
-    implementation("io.github.duwenji.yorisoi:core-format:1.0.0")
-    implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:1.0.0")
+    implementation("io.github.duwenji.yorisoi:core-format:2.105.1")
+    implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:6.0.1")
+    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.23.0")
+    implementation("io.github.duwenji.yorisoi.tabiguide:prompts:0.1.2")
+    // The preparer as the apps run it, for the review's samples (DES-016 G-4・G-7, platform AGENT A-54).
+    implementation("io.github.duwenji.yorisoi:kit-agent:2.97.0")
+    implementation("io.github.duwenji.yorisoi:kit-agent-tools:2.97.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     // core-format leaves org.json to its users (Android ships one).
     implementation("org.json:json:20240303")
     implementation("com.amazonaws:aws-lambda-java-core:1.4.0")
@@ -193,7 +211,7 @@ dependencies {
         exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
         exclude(group = "software.amazon.awssdk", module = "apache-client")
     }
-    // … dynamodb も同じ …
+    // … bedrockruntime・ssm・dynamodb も同じ …
     // The JDK's HTTP client: smaller and quicker to start than Apache or Netty.
     implementation("software.amazon.awssdk:url-connection-client")
 }
@@ -209,7 +227,7 @@ val lambdaZip by tasks.registering(Zip::class) {
 tasks.build { dependsOn(lambdaZip) }
 ```
 
-- `core-format`（yorisoi-platform）と `prompts`（yorisoi-sanpoguide）を GitHub Packages から取る（[5-3](../05-station-format/03-publish.md)）。`org.json` は自分で足す（[5-1](../05-station-format/01-jvm-library.md) の `compileOnly`）
+- `core-format`（yorisoi-platform）と 3 つのアプリの `prompts` を GitHub Packages から取る（[5-3](../05-station-format/03-publish.md)）。審査の見本は、チャンネルの過ごし方（`walk`・`cycle`・`travel`）ごとに、そのアプリのプロンプトで作る。準備役（`kit-agent`）も、アプリと同じものを使って見本を作る。`org.json` は自分で足す（[5-1](../05-station-format/01-jvm-library.md) の `compileOnly`）
 - **JVM の Lambda の zip の決まり**: クラスのファイルは zip のいちばん上に、依存の jar は `lib/` に。自作のタスク `lambdaZip`（[1-2](../01-kotlin-android/02-gradle.md) の `channelIndex` と同じく、Gradle のタスクを自分で作る）がそう並べる
 - AWS の SDK の BOM（[1-2](../01-kotlin-android/02-gradle.md) の Compose の BOM と同じ考え方）で、SDK の部品の版をそろえる
 
@@ -234,7 +252,9 @@ JVM の Lambda は、Node.js より **起動（コールドスタート）が遅
  * …
  * A channel's package and icon both raise events, possibly at once: when both are there it reviews
  * them, …
- * The write is conditional on `uploading`, so only one run records an outcome.
+ * The write is conditional on `uploading`, so only one run records an outcome. Two runs writing at
+ * once can both be cancelled (a transaction conflict), so a cancelled run reads the submission again
+ * and, while it is still `uploading`, writes again ([recordOnce]).
  */
 class Handler(/* … */) : RequestHandler<S3Event, String> {
     // …
@@ -251,29 +271,52 @@ class Handler(/* … */) : RequestHandler<S3Event, String> {
         // The other file's event will do the work if it isn't here yet.
         val zip = read(zipKey) ?: return "waiting for $zipKey"
         val icon = read(iconKey) ?: return "waiting for $iconKey"
-        // … 審査する …
-        return try {
+        // …
+        val outcome = MachineReview.review(upload, zip, icon, DynamoCatalog(), exclusion = exclusion)
+        return recordOnce(submissionId, stillUploading = { getItem("CH#$channelId", "SUB#$submissionId")?.str("state") == "uploading" }) {
             when (outcome) {
-                is Outcome.Passed -> channelPassed(upload, outcome, now)
-                is Outcome.Failed -> channelFailed(upload, outcome, now, zipKey, iconKey)
+                is Outcome.Passed -> channelPassed(upload, outcome, iso(clock()))
+                is Outcome.Failed -> channelFailed(upload, outcome, iso(clock()), zipKey, iconKey)
             }
-        } catch (e: TransactionCanceledException) {
-            "someone else recorded $submissionId"
         }
     }
+}
+```
+
+結果を書くのは [Record.kt](https://github.com/duwenji/yorisoi-console/blob/main/validator/src/main/kotlin/console/validator/Record.kt) の `recordOnce` です。
+
+```kotlin
+internal fun recordOnce(
+    submissionId: String,
+    stillUploading: () -> Boolean,
+    attempts: Int = RECORD_ATTEMPTS,
+    pause: (attempt: Int) -> Unit = { Thread.sleep((200L shl it) + (0L..200L).random()) },
+    write: () -> String,
+): String {
+    for (attempt in 0 until attempts) {
+        try {
+            return write()
+        } catch (e: TransactionCanceledException) {
+            if (!stillUploading()) return "someone else recorded $submissionId"
+            if (attempt == attempts - 1) throw e
+            pause(attempt)
+        }
+    }
+    error("unreachable")
 }
 ```
 
 1. **S3 のキーから申請を引く**: キーに `channelId` と `submissionId` を入れてある（`intake/{channelId}/{submissionId}.zip`・`.png`）ので、データベースを探さずに申請を引ける（DM-001 AP-21）。キーの形で、チャンネルか素材集（`intake-col/…`）かも振り分ける
 2. **もう結果が出ていれば何もしない**: 状態が `uploading` でなければ終える
 3. **もう 1 つのファイルがまだなら待つ**: 先に届いた方のイベントは「待っている」と返して終える。あとから届いた方のイベントが審査する
-4. **結果を書くのは、状態が `uploading` のときだけ**（条件つき書き込み、[8-5](05-dynamodb.md)）: 2 つのイベントが同時に審査まで進んでも、先に書いた方だけが成功する。あとの方は `TransactionCanceledException` になり、「ほかの実行が書いた」として終える
+4. **結果を書くのは、状態が `uploading` のときだけ**（条件つき書き込み、[8-5](05-dynamodb.md)）: 2 つのイベントが同時に審査まで進んでも、先に書いた方だけが成功する。あとの方は `TransactionCanceledException` になり、申請を読み直して `uploading` でなくなっていれば「ほかの実行が書いた」として終える
+5. **両方とも取り消されたら、書き直す**: ほぼ同時に書くと、DynamoDB が 2 つのトランザクションを **両方とも** 取り消すことがある（トランザクションの衝突）。読み直してまだ `uploading` なら、少し待って（回ごとに長く、少しずつずらして）書き直す。書き直さないと、申請がだれにも動かされないまま `uploading` に残ってしまう。4 回だめなら例外を投げ、S3 が Lambda を呼び直す
 
 [8-7](07-sqs-ses-kms.md) のメールの冪等と同じく、**同じ仕事が 2 回来ても、結果は 1 回分** にする作りです。分散したシステムでは、イベントが重なったり、2 回届いたりすることを前提に作ります。
 
 ## ハンズオン: 機械審査をビルドして、テストを壊す
 
-機械審査のビルドには、`core-format` 1.0.0（yorisoi-platform）と `prompts` 1.0.0（yorisoi-sanpoguide）が要ります。GitHub Packages のトークン（[5-3](../05-station-format/03-publish.md)）を設定するか、2 つのリポジトリで手元に公開したもの（`~/.m2`）を使います。
+機械審査のビルドには、yorisoi-platform の `core-format` などと、3 つのアプリの `prompts` が要ります。GitHub Packages のトークン（[5-3](../05-station-format/03-publish.md)）を設定するか、各リポジトリで手元に公開したもの（`~/.m2`）を使います。
 
 ### 1. テストを流して、zip を作る
 
@@ -283,7 +326,7 @@ cd /c/Dev/apps/yorisoi-console/validator
 ls -la build/lambda/
 ```
 
-`validator.zip`（15MB ほど）ができます。
+`validator.zip`（27MB ほど）ができます。テストは 44 件です。
 
 ### 2. zip の中を見る
 
@@ -294,22 +337,20 @@ unzip -l build/lambda/validator.zip | awk '{print $4}' | grep '^lib/' | head -8
 
 ```
 console/validator/AddressGuard.class
-console/validator/Catalog$Companion$NONE$1.class
+console/validator/AgentSamples$App.class
 …
-lib/core-format-1.0.0.jar
-lib/core-prompt-1.0.0.jar
-lib/prompts-1.0.0.jar
-lib/kotlin-stdlib-2.2.0.jar
-lib/json-20240303.jar
-lib/aws-lambda-java-core-1.4.0.jar
-lib/aws-lambda-java-events-3.16.1.jar
-lib/s3-2.55.11.jar
-lib/dynamodb-2.55.11.jar
-lib/url-connection-client-2.55.11.jar
+lib/
+lib/prompts-6.0.1.jar
+lib/prompts-0.23.0.jar
+lib/prompts-0.1.2.jar
+lib/core-walk-prompts-2.105.1.jar
+lib/kit-agent-tools-2.97.0.jar
+lib/kit-channel-2.105.1.jar
+lib/core-format-2.105.1.jar
 …
 ```
 
-いちばん上に自分のクラス、`lib/` に依存の jar が並んでいます。`lib/core-format-1.0.0.jar` が、アプリと同じ確認のコードです（見本のプロンプトは `lib/prompts-1.0.0.jar` から）。
+いちばん上に自分のクラス、`lib/` に依存の jar が並んでいます。`lib/core-format-2.105.1.jar` が、アプリと同じ確認のコードです。見本のプロンプトは 3 つの `prompts-*.jar`（散策ガイド 6.0.1・CycleGuide 0.23.0・TabiGuide 0.1.2）から作ります。
 
 ### 3. テストを読む
 
@@ -339,13 +380,13 @@ const val MAX_ICON_SIDE = 256
 ```
 
 ```
-5 tests completed, 3 failed
+44 tests completed, 11 failed
 ```
 
 レポート（`build/reports/tests/test/index.html`）を開くと、たとえば合格するはずのテストが、
 
 ```
-Failed(findings=[Finding(code=bad_icon, detail=256×256 (max 128×128))], version=3)
+Failed(findings=[Finding(code=bad_icon, detail=256×256 (max 128×128))], version=3, collections=[], warnings=[])
 ```
 
 で落ちています。テストの見本のアイコンは 256×256 で、API-001 の決まり（256×256 以下）どおりです。上限を勝手に変えると、決まりどおりのアイコンまで断ってしまうことを、テストが見つけました。元に戻します。
@@ -361,7 +402,7 @@ git status
 - **判断を純粋な関数に分ける**: Lambda の入口は読み書きだけ。判断は AWS なしでテストできる
 - **JVM の Lambda の zip の形**: クラスはいちばん上、依存は `lib/`
 - **JVM は起動が遅い**: 依存を減らす、JIT の設定、メモリ
-- **S3 のイベントは、ファイルごとに来る。重なることもある**: 条件つき書き込みで、結果を 1 回だけ書く
+- **S3 のイベントは、ファイルごとに来る。重なることもある**: 条件つき書き込みで、結果を 1 回だけ書く。両方とも取り消されたら、読み直して書き直す
 
 ## 確認問題
 
@@ -375,7 +416,7 @@ git status
 <details>
 <summary>問 2. パッケージとアイコンのイベントがほぼ同時に届き、両方の実行が審査まで進みました。結果は 2 回書かれますか。</summary>
 
-書かれません。結果は「状態が `uploading` のときだけ」という条件つきで書くので、先に書いた方だけが成功し、あとの方は `TransactionCanceledException` になって何もせずに終わります。
+書かれません。結果は「状態が `uploading` のときだけ」という条件つきで書くので、先に書いた方だけが成功し、あとの方は `TransactionCanceledException` になって何もせずに終わります。ほぼ同時で両方とも取り消されたときは、まだ `uploading` なのを読み直して確かめ、少し待って書き直します。それでも書けるのは 1 回分だけです。
 
 </details>
 

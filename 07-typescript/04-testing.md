@@ -21,12 +21,14 @@ npx vitest run
 ```
 
 ```
- Test Files  13 passed (13)
-      Tests  135 passed (135)
-   Duration  15.11s
+ Test Files  32 passed (32)
+      Tests  351 passed (351)
+   Duration  24.80s
 ```
 
-13 個のファイル、135 件のテストが、15 秒ほどで終わります。AWS のアカウントは要りません（Docker は要ります）。
+32 個のファイル、351 件のテストが、30 秒ほどで終わります。AWS のアカウントは要りません（Docker は要ります）。
+
+> Windows では、全部を一度に流すと、テストを動かす子のプロセスが `Worker exited unexpectedly with exit code 3221226505` で落ちることがあります（テストの中身の失敗ではありません）。そのときは、下のようにフォルダやファイルを指定して、分けて流します。CI（Linux）では全部を一度に流しています。
 
 | ファイル | 何を確かめるか | AWS の代わり |
 |---|---|---|

@@ -58,6 +58,6 @@ const show = async (label: string, e: APIGatewayProxyEventV2WithJWTAuthorizer) =
 };
 
 await show('1. ログインしている人', event('GET', '/api/me', ['publisher']));
-await show('2. 配信元が運用者の API を呼ぶ', event('GET', '/api/admin/publishers', ['publisher']));
+await show('2. チャンネル提供者が運営の API を呼ぶ', event('GET', '/api/admin/publishers', ['publisher']));
 await show('3. ない道', event('GET', '/api/nothing', ['operator']));
 await show('4. JSON でない本文', event('POST', '/api/publisher', ['publisher'], '{not json'));
