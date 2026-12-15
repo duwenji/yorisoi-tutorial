@@ -46,9 +46,9 @@ GitHub には 7 つのリポジトリがあります。[0-4](../00-overview/04-r
 | リポジトリ | 見える範囲 | 中身 | CI | 公開（Packages） |
 |---|---|---|---|---|
 | [yorisoi-platform](https://github.com/duwenji/yorisoi-platform) | 公開 | 共通の方針・契約、コアとキット | ✅ | ✅ タグ `v*` |
-| [yorisoi-sanpoguide](https://github.com/duwenji/yorisoi-sanpoguide) | 非公開 | 散策ガイドのアプリ、プロンプト・パック | ✅ | ✅ タグ `prompts-v*` |
-| [yorisoi-cycleguide](https://github.com/duwenji/yorisoi-cycleguide) | 非公開 | CycleGuide のアプリ、プロンプト・パック | ✅ | ✅ タグ `prompts-v*` |
-| [yorisoi-tabiguide](https://github.com/duwenji/yorisoi-tabiguide) | 非公開 | TabiGuide（旅行ガイド）のアプリ、プロンプト・パック | ✅ | ✅ タグ `prompts-v*` |
+| [yorisoi-sanpoguide](https://github.com/duwenji/yorisoi-sanpoguide) | 非公開 | 散策ガイドのアプリ、プロンプト・パック | ✅ | ✅ 手元から（タグ `prompts-v*`） |
+| [yorisoi-cycleguide](https://github.com/duwenji/yorisoi-cycleguide) | 非公開 | CycleGuide のアプリ、プロンプト・パック | ✅ | ✅ 手元から（タグ `prompts-v*`） |
+| [yorisoi-tabiguide](https://github.com/duwenji/yorisoi-tabiguide) | 非公開 | TabiGuide（旅行ガイド）のアプリ、プロンプト・パック | ✅ | ✅ 手元から（タグ `prompts-v*`） |
 | [yorisoi-console](https://github.com/duwenji/yorisoi-console) | 公開 | チャンネル管理システム、運営の AI の中継 | ✅ | |
 | [yorisoi-channels](https://github.com/duwenji/yorisoi-channels) | 非公開 | 開発者が出すチャンネルと素材集の元のファイル | | |
 | [yorisoi-tutorial](https://github.com/duwenji/yorisoi-tutorial) | 公開 | このチュートリアル | | |

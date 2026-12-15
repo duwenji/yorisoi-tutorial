@@ -38,17 +38,18 @@ flowchart LR
 
 ## ブランチの名前
 
-ブランチの名前は `<種類>/<内容>` にしています。platform・sanpoguide・cycleguide・console・tutorial の 5 つのリポジトリで、マージしたプルリクエストのブランチを数えると（ある時点）:
+ブランチの名前は `<種類>/<内容>` にしています。7 つのリポジトリで、マージしたプルリクエストのブランチを数えると（ある時点）:
 
 | 接頭辞 | 数 | 使う変更 | 例 |
 |---|---|---|---|
-| `docs/` | 107 | 文書だけ | `docs/cycle-review-scenes` |
-| `feat/` | 99 | 機能の追加・変更 | `feat/cue-presenter-shows` |
-| `refactor/` | 29 | 動きを変えない組み直し | |
-| `chore/` | 26 | 版の更新・改名など | `chore/rename-yorisoi-console` |
-| `fix/` | 15 | 不具合の修正 | `fix/tts-japanese-missing` |
-| `build/` | 10 | リリースのためのビルド | `build/release-1.4.0` |
-| `release/` | 4 | 同上（CycleGuide） | `release/1.4.0` |
+| `docs/` | 378 | 文書だけ | `docs/cycle-review-scenes` |
+| `feat/` | 316 | 機能の追加・変更 | `feat/cue-presenter-shows` |
+| `fix/` | 111 | 不具合の修正 | `fix/tts-japanese-missing` |
+| `chore/` | 76 | 版の更新・改名など | `chore/rename-yorisoi-console` |
+| `release/` | 64 | アプリの版を上げて Play に送る | `release/1.4.0` |
+| `refactor/` | 25 | 動きを変えない組み直し | |
+| `build/` | 14 | リリースのためのビルド（`release/` より前の名前） | `build/release-1.4.0` |
+| `tools/` | 8 | 開発者の道具 | `tools/replay-review` |
 
 接頭辞は Git にとっては意味のない文字です。でも **一覧で種類が分かる** ので、`git branch -r` や GitHub のブランチの画面を読みやすくなります。
 
@@ -183,9 +184,9 @@ GitHub には、プルリクエストの決まりを **設定で強制する** �
 
 | 仕組み | できること | 今はどうしているか |
 |---|---|---|
-| ブランチ保護・ルールセット | `main` への直接の push を禁じる。CI の成功を必須にする | 人の側の決まりで守っている。上の #30 のように、赤のままマージできてしまう |
+| ブランチ保護・ルールセット | `main` への直接の push を禁じる。CI の成功を必須にする | 人の側の決まりで守っている。上の #30 のように、赤のままマージできてしまう。無料のプランでは、非公開のリポジトリには設定できない |
 | レビューの必須・CODEOWNERS | ファイルごとに、承認する人を決める | 1 人で開発しているので、自分で読み直す |
-| マージしたブランチの自動削除（Automatically delete head branches） | マージしたらブランチを消す | 消していない。GitHub の上に、yorisoi-sanpoguide だけで 23 本のブランチが残っている |
+| マージしたブランチの自動削除（Automatically delete head branches） | マージしたらブランチを消す | 7 つとも切っている。マージしたあと、手で消している |
 | Dependabot | 依存ライブラリやアクションの新しい版を、プルリクエストで知らせる | 手で上げている（[9-4](../09-console/04-ci.md) の注意書き） |
 
 人が増えたら、最初に入れる価値があるのは **「CI の成功を必須にする」ルールセット** です。リポジトリの Settings → Rules → Rulesets で、`main` を対象に「Require status checks to pass」を選び、CI のジョブ（`check`）を指定します。ただし、上の #30 のような「公開待ち」のプルリクエストは、公開まで本当にマージできなくなります。決まりと仕組みのどちらで守るかは、それを受け入れられるかで決めます。
