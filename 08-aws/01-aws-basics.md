@@ -89,7 +89,8 @@
 
 全部の図: [relay-all.png](images/relay-all.png)
 
-- アプリが Api を呼び、Relay が Table・5 つの設定（Parameter Store。1 日の上限・月の予算と、話し手・準備役・手がかり作りのモデル。運営が配備し直さずに変えられる）を使い、外の Bedrock と Play Integrity を呼ぶ
+- アプリが Api を呼び、Relay が Table・8 つの設定（Parameter Store。無料とたっぷりプランの 1 日の上限・月の予算・話し手・準備役・手がかり作り・確かめる AI のモデル・作り直しの最大の回数。運営が配備し直さずに変えられる）を使い、外の Bedrock と Google Play（本物のアプリか・購入）を呼ぶ
+- DailyUsageSchedule が毎日 00:30 に DailyUsage を動かし、前の日の回数の分布を Table に残す
 
 **スポットのタイル（YorisoiSpotTiles）**
 
