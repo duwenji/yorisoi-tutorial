@@ -37,7 +37,9 @@ flowchart TB
     P -->|当たり| TP["あいさつ（AI なし）"]
     P --> RG{"③ 地域のチャンネルの知らせ"}
     RG -->|当たり| TRG["知らせ（AI なし）"]
-    RG --> S{"④ 60m 以内の未案内のスポット<br/>（止まっていない・切り替え直後でない・スポットの間隔）"}
+    RG --> PS{"④ 予告したスポットに<br/>100m まで近づいた"}
+    PS -->|当たり| TS
+    PS --> S{"④ 60m 以内の未案内のスポット<br/>（止まっていない・切り替え直後でない・スポットの間隔）"}
     S -->|当たり| TS["解説・再訪の一言"]
     S --> CP{"⑤ チャンネルが<br/>きっかけを置いた地点"}
     CP -->|当たり| TCP["きっかけの素材"]
@@ -80,6 +82,8 @@ private suspend fun maybeTalk() {
     val situation = situation(s, location, station, now)
     // … 少し先のスポットの解説を、着く前に作って確かめておく（4-3）…
     val decision = TalkDecider.decide(situation)
+    // A season's song plays to its end (30〜60 s): the rest waits for it, but a turn in the weather (platform REQ-NEARBY-TALK F-25).
+    if (app.songPlayer.isPlaying && decision !is TalkDecision.WeatherTurn) return
     // … スポットや天気の話になったら、取り置いた雑談を捨てる。話の続きがあれば先に話す …
     when (decision) {
         is TalkDecision.WeatherTurn -> talk { /* … 警告を話す … */ }
@@ -105,6 +109,7 @@ object TalkDecider {
         // The user just switched channels: the new one says hello before anything else. No AI, so it's instant.
         Rule("greeting") { s -> s.pendingGreeting?.let { TalkDecision.Greeting(it, s.pendingSelect) } },
         Rule("regional") { s -> s.regionalNotice?.let(TalkDecision::Regional) },
+        Rule("previewed spot", setOf(WalkGate.MOVING, WalkGate.SETTLED)) { s -> /* … */ },
         Rule("spot", setOf(WalkGate.SPOT_GAP, WalkGate.MOVING, WalkGate.SETTLED)) { s -> /* … */ },
         Rule("point", setOf(WalkGate.MOVING, WalkGate.SETTLED)) { s -> /* … */ },
         Rule("preview", setOf(WalkGate.SPOT_GAP, WalkGate.MOVING, WalkGate.SETTLED)) { s -> /* … */ },
@@ -242,6 +247,8 @@ Rule("spot", setOf(WalkGate.SPOT_GAP, WalkGate.MOVING, WalkGate.SETTLED)) { s ->
     if (s.cuedAhead || cuedNear(s) != null) return@Rule null
     val nearby = s.spots
         .filter { !it.alreadyThisWalk && it.distanceM <= ANNOUNCE_RADIUS_M }
+        // On a train or a bus, only what can be seen from the window (platform RIDING R-13).
+        .filter { !(s.transit && s.riding) || seenFromVehicle(it.poi) }
         // Not again the day after, unless the plan points at it.
         .filter { !it.visitedRecently || it.planned }
         .sortedBy { it.distanceM }
@@ -262,7 +269,7 @@ Rule("spot", setOf(WalkGate.SPOT_GAP, WalkGate.MOVING, WalkGate.SETTLED)) { s ->
 コレクションの操作（[1-1](../01-kotlin-android/01-kotlin-syntax.md)）で、候補を絞り込んでいます。
 
 1. **チャンネルがきっかけを置いたスポットが、近くか少し先にあれば、ここでは話さない**（`cuedAhead`・`cuedNear`）。第三者のチャンネルは「このスポットに来たら、この素材を出す」と決められます（[0-1](../00-overview/01-what-we-build.md)）。ほかのスポットの話を始めると、その時間を取ってしまうので、⑨ のルールに任せます
-2. この散歩でまだ話していないスポット（`alreadyThisWalk`）。前日などに訪れたばかりのものは、計画に入れていなければ外す（`visitedRecently`）
+2. この散歩でまだ話していないスポット（`alreadyThisWalk`）。電車やバスに乗っている間（開始プランで移動の手段に「電車やバスも」を選び、乗り物と判定された間。`transit`・`riding`）は、窓から見える話題になりそうなもの（`seenFromVehicle`。⑥ の予告と同じ `notability` 2 以上）だけ。前日などに訪れたばかりのものは、計画に入れていなければ外す（`visitedRecently`）
 3. 60m 以内のもの。近い順に並べる
 4. どれを話すかは `SpotChooser` に任せる。過去の散歩で訪れたか（再訪か、`visitedBefore`）と、散歩の前に散策者が「寄りたい」と計画に入れたか（`planned`）も渡す。チャンネルが名所を先にする設定（`landmarksFirst`）なら、それも渡す
 5. 計画に入れたスポットは `SpotChooser` で先に選ばれる。ただし、チャンネルがきっかけを置いた地点（⑤）に来ているときは、そちらを先に話す
@@ -273,6 +280,17 @@ Rule("spot", setOf(WalkGate.SPOT_GAP, WalkGate.MOVING, WalkGate.SETTLED)) { s ->
 - **スポットの案内どうしの間隔**（`SPOT_GAP`）: スポットが密集した通りで、講義のようにならないように
 
 `SpotChooser.pick` は、計画に入れたスポットを先にし、そのうえでチャンネルの好み（歴史探訪なら寺社を先に、など）と、そのスポットの「話題になりそうか」（日本語版 Wikipedia の記事があるか、国の文化財に指定されているか、など。kit-geo の `Poi.notability`）で点数をつけ、点数が同じなら近い順に 1 つ選びます。選ばれなかった候補は、間隔がたったあとの判断で、まだ近くにいれば選ばれます。
+
+`spot` のすぐ上には、もう 1 つ `previewed spot` のルールがあります。⑥ で予告したスポットに 100m まで近づいたら（`previewed`・`PREVIEWED_REACH_M`）、スポットの案内どうしの間隔（`SPOT_GAP`）を待たずに話します。予告したときに間隔の時計がまた動き出すので、待っていると、自転車の速さでは間隔が明ける前にスポットを通り過ぎてしまいます。60m より少し広いのは、道が見どころの脇を通ることがあるからです。
+
+```kotlin
+Rule("previewed spot", setOf(WalkGate.MOVING, WalkGate.SETTLED)) { s ->
+    if (TalkEventKind.SPOT !in s.events || cuedNear(s) != null) return@Rule null
+    s.spots.filter { it.previewed && !it.alreadyThisWalk && it.cue == null && it.distanceM <= PREVIEWED_REACH_M }
+        .minByOrNull { it.distanceM }
+        ?.let { TalkDecision.Spot(it.poi, it.distanceM.toInt()) }
+},
+```
 
 きっかけを探すのは `CueFinder`（`situation` を集めるときに呼ぶ）、見つかったきっかけの素材を用意するのは `CuePresenter`、通知やカードで見せるのは `CueShow` です（どれも `WalkApplication` が作ります。[2-3](../02-compose/03-manual-di.md)）。「同じきっかけを 1 回の散歩で何度も出さない」などの記録（`s.shownCues`）も、ここで使います。
 
@@ -289,6 +307,8 @@ Rule("point", setOf(WalkGate.MOVING, WalkGate.SETTLED)) { s -> s.pointCue?.takeI
 ### ⑥ 少し先の予告
 
 近くに話すことがなければ、少し先（60m より先、300m まで）にある話題になりそうなスポットを、着く前に予告します（`TalkDecision.Preview`、platform REQ-NEARBY-TALK F-10〜F-13）。今日近くで開かれる催しがあれば、そちらを先にします（`EventPreview`。催しは明日にはないが、スポットは明日もある）。スポットの案内と同じ間隔（`SPOT_GAP`）を守り、頻度が「控えめ」なら予告しません。
+
+予告するのは、このまま進むと道がそのスポットの 100m 以内を通るものだけです（`AheadSpot.passM`、REQ-NEARBY-TALK D-26）。「少し先」は進む向きの左右 45° まで含むので、脇に離れたスポットを予告すると、着かないまま通り過ぎてしまいます。予告したスポットは、着いたら ④ の `previewed spot` で話します。チャンネルがスポットの解説を話さない設定なら、予告の文で「着いたら話します」と約束しません（`Preview.toldOnArrival`、F-12）。電車やバスに乗っている間は、降りて寄れないので予告しません（platform RIDING R-13）。
 
 ### ⑦ 日の入り（頻度に関係なく）
 
@@ -330,6 +350,7 @@ Rule("sunset", safety = true) { s ->
 | 種類ごとの間隔 | `weatherWarnedAt`・`SPOT_GAP`・`facilityMentionAt` | 同じ種類の話が続く |
 | 全体の間隔 | `CHAT_GAP`（`WalkSession.silentMs` と `level.silenceMs`） | 雑談が続く |
 | オンエアの間は合間のものを出さない | `onAir()`（読み上げ・季節の歌・スタジオの音声） | 歌や音声の途中に、素材や雑談が割り込む |
+| 季節の歌は最後まで流す | `maybeTalk` の `if (app.songPlayer.isPlaying && decision !is TalkDecision.WeatherTurn) return` | スポットの解説などで歌が途中で切れる（天気の急変だけは歌を待たない、F-25） |
 
 ### 語りの合間: チャンネルの素材が先、なければ雑談
 
@@ -362,7 +383,7 @@ Rule("sunset", safety = true) { s ->
 | 調べた話 | 準備役が作った話の筋を 1 段ずつ（[4-6](../04-outside/06-agent.md)）。使える筋があれば、暦の番より先に出す |
 | 暦 | その日の暦の事実を 1 つ選んで、その場で頼む |
 | 近くの催し | 運営のタイルから取った、今日近くで開かれる催し（[8-10](../08-aws/10-spot-tiles.md)） |
-| 季節の歌 | 前置きを一言話してから、運営が配る季節の歌を流す |
+| 季節の歌 | 前置きを一言話してから、運営が配る季節の歌を流す。歌は最後まで流すので、歌の長さのうちに通りそうなまだ話していないスポットがあれば流さない（`SongBlock.SPOT_SOON`、F-23。止まっているときは、走り出した場合も見込む） |
 
 `enum` の並びが、そのまま順番になっています。直近 2 つと同じ話題は選ばず（`NOT_AGAIN`）、体のことは歩き始めて 30 分たってから（`BODY_AFTER_MS`）にします。
 
