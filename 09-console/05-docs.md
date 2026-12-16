@@ -32,7 +32,7 @@ export const ifMatch = (rev: number) => ({ 'If-Match': `"${rev}"` });
 | 構成の決まり | [console ARCH-001](https://github.com/duwenji/yorisoi-console/blob/main/docs/design/architecture.md) の「決まり」 | 何を決めたか。どうなったら見直すか |
 | API 契約書 | [console API-001](https://github.com/duwenji/yorisoi-console/blob/main/docs/contracts/console-api.md) ＋ [OpenAPI](https://github.com/duwenji/yorisoi-console/blob/main/docs/contracts/api/console.openapi.yaml) | 画面と API の間で、何をどんな形でやりとりするか（[7-3](../07-typescript/03-openapi.md)） |
 | データモデル | [console DM-001](https://github.com/duwenji/yorisoi-console/blob/main/docs/design/data-model.md) | 何をどんなキーで保存し、どう取り出すか（[8-5](../08-aws/05-dynamodb.md)） |
-| 機能設計書 | [DES-001〜010](https://github.com/duwenji/yorisoi-console/tree/main/docs/design) | 実装の 1 段ごとに、どう作り、どう確かめたか（DES-007〜010 は素材集） |
+| 機能設計書 | [DES-001〜016](https://github.com/duwenji/yorisoi-console/tree/main/docs/design) | 実装の 1 段ごとに、どう作り、どう確かめたか（DES-007〜010 は素材集） |
 | 利用ガイド | [guide/](https://github.com/duwenji/yorisoi-console/blob/main/docs/manual/README.md) | 運営・チャンネル提供者・素材提供者・保守する人は、どう使うか |
 | 運用の手順 | [operations/](https://github.com/duwenji/yorisoi-console/tree/main/docs/operations) | 配備の手順（[deploy.md](https://github.com/duwenji/yorisoi-console/blob/main/docs/operations/deploy.md)）、費用（[cost.md](https://github.com/duwenji/yorisoi-console/blob/main/docs/operations/cost.md)） |
 | 構成図 | [architecture.md](https://github.com/duwenji/yorisoi-console/blob/main/docs/design/architecture.md) | 全体がどうつながっているか |
@@ -56,7 +56,7 @@ flowchart TB
         ADR["console ARCH-001<br/>AWS の構成"] --> API1["console API-001 ＋ OpenAPI<br/>管理 API"]
         ADR --> DM["console DM-001<br/>データモデル"]
         API1 --> DM
-        API1 --> DES["DES-001〜010<br/>実装の段ごとの設計"]
+        API1 --> DES["DES-001〜016<br/>実装の段ごとの設計"]
         DM --> DES
     end
     API2 --> ADR
@@ -250,4 +250,4 @@ ID だけでなく中身を一言添えると、コードを読む人が、文�
 
 ---
 
-前: [9-4 CI](04-ci.md) ／ 次: [第 10 部 10-1 AAB と Play App Signing](../10-play/01-app-bundle.md)
+前: [9-4 CI](04-ci.md) ／ 次: [9-6 画面でチャンネルを作る](06-editor.md)
