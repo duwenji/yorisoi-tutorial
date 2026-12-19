@@ -230,7 +230,7 @@ flowchart LR
 
 ### アプリのプロンプト・パックは手元から
 
-3 つのアプリ（yorisoi-sanpoguide・yorisoi-cycleguide・yorisoi-tabiguide）のプロンプト・パックは、開発用のパソコンから公開します。アプリのリポジトリは非公開なので、GitHub Actions の時間が無料のプランの上限に数えられます。いまは支払いの上限で、アプリのリポジトリの Actions は始まりません（[11-3](../11-github/03-actions.md)）。手順は各アプリの `docs/operations/release.md` の「プロンプト・パックの公開」にあります。
+3 つのアプリ（yorisoi-sanpoguide・yorisoi-cycleguide・yorisoi-tabiguide）のプロンプト・パックは、開発用のパソコンから公開します。アプリのリポジトリは非公開なので、GitHub Actions の時間が有料の枠に数えられます。そのためアプリのリポジトリには Actions のワークフローを置かず、確かめと公開を手元で流します（[11-3](../11-github/03-actions.md)）。手順は各アプリの `docs/operations/release.md` の「プロンプト・パックの公開」にあります。
 
 1. `gradle.properties` の版（`sanpoguidePromptsVersion` など）を上げるプルリクエストを、`main` に入れる
 2. `main` を最新にし、作業フォルダに変更がないことを確かめて、タグ `prompts-v<版>` を押して push する。タグは「どの中身を公開したか」の印で、push しても公開は始まらない
@@ -247,7 +247,7 @@ export GITHUB_TOKEN=$(grep '^gpr.key' ~/.gradle/gradle.properties | cut -d= -f2)
 
 公開できたかは、置き場所の `maven-metadata.xml` を同じトークンで読み、`<version>` に新しい版があることで確かめます（[11-5](../11-github/05-packages-tags.md)）。
 
-アプリの [publish.yml](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/.github/workflows/publish.yml) は、platform と同じく、タグと版を照合してからテストして公開する形です。ただし、きっかけは `workflow_dispatch`（手で動かす）だけです。Actions で公開したいときは、Actions の画面の「Run workflow」で、ref にタグ `prompts-v<版>` を選びます。
+2〜3 と公開の確かめは、platform の [tools/local-ci/publish-prompts.sh](https://github.com/duwenji/yorisoi-platform/blob/main/tools/local-ci/publish-prompts.sh) でまとめて流せます（`bash tools/local-ci/publish-prompts.sh sanpoguide`）。`main` にいること、作業フォルダに変更がないこと、タグがほかのコミットにないことを確かめてから、タグを push してテスト・公開し、最後に置き場所の pom を読んで公開できたかを見ます。
 
 ## 使う側: validator の設定
 
@@ -289,7 +289,7 @@ dependencyResolutionManagement {
 ```
 
 - **GitHub Packages は、公開のリポジトリでも読むのにトークンが要る**: CI では `GITHUB_TOKEN`、手元では `~/.gradle/gradle.properties` に書いた `gpr.user`・`gpr.key`（`read:packages` の権限のトークン）。`gh auth token` で出るトークンは、ふつう `read:packages` の権限を持たないので、そのままでは使えません
-- **非公開のリポジトリのパッケージは、ほかのリポジトリの `GITHUB_TOKEN` では読めない**: yorisoi-platform は公開のリポジトリなので、アプリと console の CI の `GITHUB_TOKEN` で読めます。アプリのリポジトリは非公開なので、プロンプト・パックを読む console の CI は、`read:packages` の個人用トークンを使います（[11-4](../11-github/04-tokens.md)）。読めないときは `Could not find io.github.duwenji.yorisoi:core-format:1.0.0` のように、版がないときと同じ文言で失敗します
+- **非公開のリポジトリのパッケージは、ほかのリポジトリの `GITHUB_TOKEN` では読めない**: yorisoi-platform は公開のリポジトリなので、console の CI の `GITHUB_TOKEN` で読めます。アプリのリポジトリは非公開なので、プロンプト・パックを読む console の CI は、`read:packages` の個人用トークンを使います（[11-4](../11-github/04-tokens.md)）。読めないときは `Could not find io.github.duwenji.yorisoi:core-format:1.0.0` のように、版がないときと同じ文言で失敗します
 - **トークンがなければ、手元に公開したものを使う**（`mavenLocal`）: yorisoi-platform と各アプリで `./gradlew publishToMavenLocal`（プロンプト・パックは `:prompts:publishToMavenLocal`）を実行すると、パソコンの `~/.m2/repository` に公開され、それを使える。版を合わせるため、validator が使う版のコミット（タグなど）で実行する
 - **`includeGroup(…)`**: その場所からは、決めたグループのライブラリだけを取る。ほかのライブラリを、思わぬ場所から取ってこないように
 

@@ -91,14 +91,14 @@ git rev-parse HEAD prompts-v6.0.1^{commit}            # 同じであること
 ./gradlew :prompts:test :prompts:publish              # GITHUB_ACTOR と GITHUB_TOKEN（write:packages）を渡して
 ```
 
-アプリの publish.yml は、手で動かしたときだけ動きます（Actions の画面の「Run workflow」で、ref にタグを選ぶ）。
+この流れは platform の `tools/local-ci/publish-prompts.sh <アプリ>` でまとめて流せます（[11-3](03-actions.md)、[5-3](../05-station-format/03-publish.md)）。アプリのリポジトリには Actions のワークフローがありません。
 
 ### タグの名前を分ける
 
 | リポジトリ | タグ | 公開のしかた |
 |---|---|---|
 | yorisoi-platform | `v*` | タグの push で publish.yml が動く（すべてのモジュール） |
-| yorisoi-sanpoguide・yorisoi-cycleguide・yorisoi-tabiguide | `prompts-v*` | 手元で `./gradlew :prompts:test :prompts:publish`（`:prompts` だけ）。publish.yml は手で動かすときだけ |
+| yorisoi-sanpoguide・yorisoi-cycleguide・yorisoi-tabiguide | `prompts-v*` | 手元で `./gradlew :prompts:test :prompts:publish`（`:prompts` だけ）。まとめて流すなら `tools/local-ci/publish-prompts.sh` |
 
 アプリのリポジトリでは、アプリそのものの版（`versionCode`・`versionName`）は Play で出します（[第 10 部](../10-play/02-tracks.md)）。そこでプロンプト・パックのタグに `prompts-` を付けて、**アプリの版とプロンプト・パックの版を取り違えない** ようにしています。`v1.4.0` というタグを押しても、アプリのリポジトリでは何も公開されません。
 
