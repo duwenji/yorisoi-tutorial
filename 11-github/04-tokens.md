@@ -70,14 +70,14 @@ read
 | ワークフロー | `permissions` | 理由 |
 |---|---|---|
 | platform の ci.yml | `contents: read` | 取ってくるだけ |
-| アプリと console の ci.yml | `contents: read`・`packages: read` | ほかのリポジトリのパッケージを読む |
-| 3 つの publish.yml | `contents: read`・`packages: write` | 自分のリポジトリにパッケージを書く |
+| console の ci.yml | `contents: read`・`packages: read` | ほかのリポジトリのパッケージを読む |
+| platform の publish.yml | `contents: read`・`packages: write` | 自分のリポジトリにパッケージを書く |
 
 公開のワークフローでも、`contents: write` は与えていません。公開はタグを **読んで** 動くだけで、リポジトリに何かを書き戻すことはないからです。[IAM](../ref/iam.md) の「最小の権限」と同じ考え方です。
 
 ### ほかのリポジトリのパッケージを読む
 
-アプリの CI は、自分のリポジトリ（yorisoi-sanpoguide）の `GITHUB_TOKEN` で、**別のリポジトリ**（yorisoi-platform）のパッケージを読んでいます。これができるのは、yorisoi-platform が公開のリポジトリだからです。
+console の CI は、自分のリポジトリ（yorisoi-console）の `GITHUB_TOKEN` で、**別のリポジトリ**（yorisoi-platform）のパッケージを読んでいます。これができるのは、yorisoi-platform が公開のリポジトリだからです。
 
 | パッケージの持ち主のリポジトリ | 別のリポジトリの `GITHUB_TOKEN` で読めるか |
 |---|---|
@@ -112,7 +112,7 @@ gpr.user=あなたの GitHub のユーザー名
 gpr.key=ghp_…
 ```
 
-アプリの [settings.gradle.kts](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/settings.gradle.kts) は、`gpr.user`・`gpr.key` がなければ、CI の環境変数 `GITHUB_ACTOR`・`GITHUB_TOKEN` を使います。**同じ設定のファイルが、手元では個人のトークン、CI では実行のトークンを使う** わけです。どちらもなければ、手元に公開したもの（`mavenLocal`）だけを使います。
+アプリの [settings.gradle.kts](https://github.com/duwenji/yorisoi-sanpoguide/blob/main/settings.gradle.kts) は、`gpr.user`・`gpr.key` がなければ、環境変数 `GITHUB_ACTOR`・`GITHUB_TOKEN` を使います。**同じ設定のファイルが、手元では個人のトークン、CI では実行のトークンを使う** わけです。アプリの 3 つは Actions を使わないので、手元の CI（`tools/local-ci/check.sh`）が `gpr.key` を環境変数の `GITHUB_TOKEN` にして渡しています。どちらもなければ、手元に公開したもの（`mavenLocal`）だけを使います。
 
 ### gh のトークンでは足りない
 
@@ -221,9 +221,9 @@ gh issue list
 </details>
 
 <details>
-<summary>問 2. yorisoi-platform を非公開のリポジトリにすると、アプリの CI はどうなりますか。どうすれば直りますか。</summary>
+<summary>問 2. yorisoi-platform を非公開のリポジトリにすると、console の CI はどうなりますか。どうすれば直りますか。</summary>
 
-アプリの CI の `GITHUB_TOKEN` では、yorisoi-platform のパッケージが読めなくなり、`Could not find io.github.duwenji.yorisoi:…` で落ちます。console がアプリのプロンプト・パックを読むのと同じく、`read:packages` だけの個人用トークンをアプリのリポジトリのシークレットに預け、Gradle に渡すと直ります。
+console の CI の `GITHUB_TOKEN` では、yorisoi-platform のパッケージが読めなくなり、`Could not find io.github.duwenji.yorisoi:…` で落ちます。アプリのプロンプト・パックを読むのと同じく、`read:packages` だけの個人用トークン（`PACKAGES_TOKEN`）で読めば直ります。
 
 </details>
 

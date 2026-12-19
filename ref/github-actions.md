@@ -95,11 +95,12 @@ gh run view <実行のID> --log-failed   # 失敗したステップのログ
 
 | ワークフロー | きっかけ | 何をするか | 章 |
 |---|---|---|---|
-| platform・sanpoguide・cycleguide・tabiguide の ci.yml | `main` への push、プルリクエスト | Gradle のテスト・lint・公開の形（platform）またはリリース版のビルド（アプリ） | [11-3](../11-github/03-actions.md) |
+| platform の ci.yml | `main` への push、プルリクエスト | Gradle のテスト・lint・公開の形 | [11-3](../11-github/03-actions.md) |
 | platform の publish.yml | タグ `v*` の push | タグと版の照合 → テスト → すべてのモジュールを GitHub Packages に公開（`packages: write`） | [5-3](../05-station-format/03-publish.md)、[11-5](../11-github/05-packages-tags.md) |
 | platform の pages.yml | `site/` を変えた `main` への push、手で動かす | `site/` を GitHub Pages に出す | [11-6](../11-github/06-pages-releases.md) |
-| sanpoguide・cycleguide・tabiguide の publish.yml | 手で動かす（ref にタグ `prompts-v*`） | 同じ形で、プロンプト・パックだけを公開。ふだんは手元から公開するので使わない | [5-3](../05-station-format/03-publish.md) |
 | [yorisoi-console: ci.yml](https://github.com/duwenji/yorisoi-console/blob/main/.github/workflows/ci.yml) | `main` への push、プルリクエスト | 型の確認・テスト（DynamoDB Local をサービスで起動）・画面のビルド・`validator` のテストと zip の作成・`cdk synth` | [7-4](../07-typescript/04-testing.md)、[9-4](../09-console/04-ci.md) |
+
+非公開のアプリの 3 つ（sanpoguide・cycleguide・tabiguide）にはワークフローがありません。Actions が有料の枠を使うため、同じ確かめと公開を platform の `tools/local-ci` で手元から流します（[11-3](../11-github/03-actions.md)）。
 
 管理システムの CI は、`services:` でテスト用のデータベース（DynamoDB Local）のコンテナを一緒に動かし、`packages: read` の権限でコアとプロンプト・パックを取ってきています。CDK の確認（`cdk synth`）には、その場で作った使い捨てのルート鍵の公開鍵を渡しています。本物の鍵は CI に置きません（[6-4](../06-trust/04-two-tier-keys.md)）。どのワークフローも、シークレットは使わず `GITHUB_TOKEN` だけで動きます（[11-4](../11-github/04-tokens.md)）。
 
@@ -122,7 +123,7 @@ gh run view <実行のID> --log-failed   # 失敗したステップのログ
 | `actions/setup-java` | v4 |
 | `gradle/actions/setup-gradle` | v4 |
 | `actions/setup-node` | v4（yorisoi-console） |
-| `actions/upload-artifact` | v4（platform・sanpoguide・cycleguide の ci.yml） |
+| `actions/upload-artifact` | v4（platform の ci.yml） |
 
 - [GitHub Actions のドキュメント](https://docs.github.com/ja/actions)
 - [ワークフローの構文](https://docs.github.com/ja/actions/writing-workflows/workflow-syntax-for-github-actions)
